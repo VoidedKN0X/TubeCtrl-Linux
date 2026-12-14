@@ -1,142 +1,142 @@
-# JellyCtrl for Linux phones
+# TubeCtrl for Linux phones
 
-A native GTK4/libadwaita version of [JellyCtrl](https://github.com/VoidedKN0X/JellyCtrl), the app
-for your [Jellyfin](https://jellyfin.org) server, for Linux phones (postmarketOS/Alpine, Phosh).
-Watch movies and shows, listen to music, watch Live TV and manage your server. Written in Rust
-against Jellyfin's REST API, with the Android app's "Ctrl Tonal" look, and GStreamer as the
-player. No Android runtime, no emulation, no web view.
+YouTube without ads, with SponsorBlock, Return YouTube Dislike and DeArrow built in, as a native
+GTK4/libadwaita app for Linux phones (postmarketOS / Alpine, aarch64, Phosh), in English, Dutch,
+French and German. A member of the VKNXWorks Ctrl series (Ctrl Tonal look, seed colour #F87171).
 
-Part of the Ctrl series by VKNXWorks.
-
-## Install on your phone (postmarketOS / Alpine, aarch64)
-
-Download `JellyCtrl-Linux-<version>-aarch64-alpine.tar.gz` from the
-[latest release](https://github.com/VoidedKN0X/JellyCtrl-Linux/releases/latest), then on the phone:
-
-```sh
-sudo apk add gtk4.0 libadwaita gnome-keyring gst-plugins-good gst-plugins-bad gst-libav
-tar xzf JellyCtrl-Linux-*-aarch64-alpine.tar.gz && cd JellyCtrl-Linux-*-aarch64-alpine
-sh install.sh
-```
-
-JellyCtrl installs into your own `~/.local` (no root needed). Your sign-ins are kept in the
-keyring (gnome-keyring), so it needs to be running, as it is on Phosh.
+TubeCtrl talks to YouTube's own InnerTube API, the way NewPipe, yt-dlp and rustypipe do, and plays
+the video's own streams with GStreamer. It never requests or plays an advert: the ad parts of
+YouTube's answers are never read. No Google account is needed; signing in is optional.
 
 ## Features
 
-Everything JellyCtrl for Android does, on a Linux phone:
+**Watching**
+- Watch page: the video with its controls on top, then title, views and date, likes and (Return
+  YouTube Dislike's) dislikes, share, Watch later, save to a playlist, sound only, open on
+  youtube.com, the channel with Subscribe, the description with clickable times, links and
+  hashtags, chapters, comments, the queue and related videos with Autoplay.
+- Quality up to 1080p (H.264, decoded by the phone's hardware) or 4K (AV1, software), separate
+  limits on Wi-Fi and mobile data; picture and sound come as separate DASH streams that GStreamer
+  plays in sync (TubeCtrl writes the manifest, like NewPipe), so seeking is quick and fetches only
+  what it needs. Dubbed audio tracks, playback speed 0.25×-3× (pitch kept), captions (real or
+  auto-generated, or YouTube's translation into your language) drawn in the size you set, sleep
+  timer (minutes or at the end of the video), resume where you left off.
+- Live streams (HLS) and premieres; Shorts in a full-screen vertical player (swipe up for the next,
+  tap to pause, likes/dislikes, comments, share, subscribe).
+- Background playback with the screen off or the window closed, with MPRIS controls on Phosh's lock
+  screen and in quick settings (and headset buttons); a mini player inside the app (the video keeps
+  playing small) above the tab bar and under every screen; sound-only mode.
+- Gestures: double-tap a side to skip, drag sideways to seek, swipe down to minimise; full screen by
+  button or by turning the phone; keyboard (space/k, j/l, arrows, f, Esc).
+- The watchdog from JellyCtrl: playback state changes on the engine's own thread, a stuck pipeline
+  is restarted (with software decoding when the hardware decoder hung), then with fresh addresses
+  from YouTube, and never an endless spinner; expired stream addresses are renewed by themselves.
 
-**Plays almost anything directly**: one GStreamer engine plays the original file whenever it can;
-when it can't, your server converts it, at the quality you choose, with a separate limit for mobile
-data. Video is decoded by the phone's hardware decoder (software decoding takes over for a video
-the hardware gets stuck on), with a 30-second network buffer that rides out Wi-Fi hiccups and
-reconnects by itself when a connection dies. Playback never hangs on an endless spinner: when a
-video stops moving on, it starts again where it was; if it gets stuck again (or the phone can't
-decode it in time), the server converts it, and if that doesn't help either you get the reason
-and "Try again".
+**SponsorBlock** (sponsor.ajay.app), like Morphe/ReVanced: per category (sponsor, unpaid/self
+promotion, interaction reminder, intro, endcards, preview/recap, non-music, filler, highlight,
+exclusive access) skip automatically, skip once, show a skip button, only mark it on the seek bar,
+or ignore it; mute segments; "Jump to highlight"; whole-video labels; coloured segments and chapter
+gaps on the seek bar; a skip notice with Undo; minimum length; optional anonymous skip counting;
+your own server/mirror; the time SponsorBlock saved you on the You page. Asked privately: only the
+first four characters of the video ID's SHA-256 are sent.
 
-**Home** with the Continue card, the featured carousel of new films and shows, Continue watching,
-Next up, upcoming episodes, On TV now, Keep listening and "New in …" for every library; you choose
-which rows show and their order. Pull down to refresh.
+**Return YouTube Dislike** counts, and **DeArrow** titles and thumbnails (optional, same private
+hash-prefix lookup).
 
-**Video player**: skip intro, recap, preview and credits (ask, automatic or off), next-episode
-autoplay with a countdown, scrubbing previews (trickplay), chapters (previous, next and a list), a
-sleep timer, audio and subtitle tracks, subtitle size, colour and timing, playback speed, fit,
-crop or stretch, quality, swipe gestures (volume, seeking, double-tap to skip), progress synced
-with your server, and **search and download subtitles** with your server's subtitle plugins
-(such as OpenSubtitles), from the player or the title page.
+**Browsing**
+- Tabs Home, Shorts, Subscriptions, Library on the floating Ctrl tab bar; You page; search button.
+- Home: continue watching, your recommendations (signed in), new from your subscriptions, "Because
+  you watched …" (related videos of the last one you watched) and Explore (YouTube's Music, Gaming,
+  News and Live topic channels, in your region), with topic chips.
+- Search with suggestions, your recent searches, and YouTube's filters (type, upload date, length,
+  live/HD/4K/subtitles/Creative Commons, sort order); a pasted link opens directly.
+- Channels: banner, picture, handle, subscribers, about, Subscribe, and the Videos, Shorts, Live and
+  Playlists tabs; playlists with Play all and Save to your library; comments (top/newest, replies,
+  pinned and creator hearts), read-only.
+- Endless lists everywhere (the next page loads as you scroll).
 
-**Music** with background playback (also with the window closed), queue (play next, add, reorder,
-remove), shuffle, repeat, gapless playback, instant mix and synced lyrics; a mini player and a Now
-playing screen, and media controls on Phosh's lock screen, in its quick settings and on Bluetooth
-devices (MPRIS).
+**Your library** (on this phone, ~/.local/share/tubectrl): subscriptions (feed from the channels'
+RSS feeds, newest first), watch history with resume positions, your own playlists (rename, reorder,
+delete), Watch later, saved YouTube playlists, searches. Import from YouTube Takeout
+(subscriptions.csv, watch-history.json, playlist CSVs), NewPipe (subscriptions export), FreeTube,
+LibreTube, or a TubeCtrl library file; export and restore the library. Notifications of new videos
+for channels you ring the bell for (checked every 30 minutes, also with the window closed: an XDG
+autostart entry with `--background`, only there while a bell is on).
 
-**Browse and search**: libraries with their own views (movies, shows, music albums, artists, songs
-and genres, music videos, collections, playlists, books, photos, folders), sorting, filters,
-genres, studios, people, favourites, photo libraries with zoom, and title pages for every kind of
-item: versions, audio and subtitles to play with, seasons and episodes, tracks, cast and crew,
-extras, trailers, chapters, similar titles, links, watched and favourite, add to a playlist,
-refresh, edit the details and delete (admins). Long-press any card for its menu.
+**Signing in with Google (optional)**, like Grayjay and LibreTube: either Google's own sign-in page
+in a WebKitGTK view inside TubeCtrl (it then takes the youtube.com session cookies and signs
+requests with the SAPISIDHASH header, exactly as youtube.com and yt-dlp do), or a code entered at
+google.com/device on another device (the YouTube TV app's device sign-in). Signed in, Home shows
+your recommendations, Subscriptions your account's feed and channels, Library your history, Watch
+later, liked videos and playlists; like/dislike, subscribe/unsubscribe, add to (or create) playlists
+and Watch later act on your account, and what you watch goes into your YouTube history (the same
+playback-tracking call youtube.com and yt-dlp's `--mark-watched` use). Ads stay off. The cookies or
+tokens are kept only in the keyring (gnome-keyring), follow YouTube's cookie rotation, and are
+deleted by Sign out (a TV token is also revoked). TubeCtrl never sees your password.
 
-**Live TV** with channels, a guide, recordings and scheduled recordings.
+**Links**: "Use as default for YouTube links" (vnd.youtube: and youtube: links); optionally "Web
+links too" (see the last section); youtube.com, youtu.be, m.youtube.com, music.youtube.com,
+/shorts/, /live/, /@handle, /channel/, /playlist links from the command line, other apps or the
+clipboard; desktop actions Search, Subscriptions, Shorts and "Open link from clipboard".
 
-**Downloads** for watching offline: movies, episodes (one, a whole season or series, or the next
-few unwatched), music and albums; the original file or a smaller version converted by your server
-at the bitrate you pick; subtitles saved with them; a space limit, Wi-Fi only, resume after a
-dropped connection, they carry on with the window closed and pick up again after a restart, and
-what you watch offline is marked on your server once you're back online.
+**Ctrl series**: Ctrl Tonal look (theme System/Light/Dark/Black, "Colour from wallpaper" on by
+default, Reduce transparency), app lock (PIN with PBKDF2 and a keyring pepper, fingerprint through
+fprintd), settings backup/restore (JSON), English, Dutch, French and German.
 
-**Remote control** of your other Jellyfin devices, and **be controlled** from another device:
-while JellyCtrl is open (or playing music), the Jellyfin web app or another phone on your account
-can start, pause and seek playback here (can be switched off). **Watch together** with Jellyfin's
-SyncPlay: start or join a group, and play, pause and seeking stay in step for everyone.
+**When YouTube changes something** (it changes InnerTube often): every answer is parsed by walking
+it for the item shapes TubeCtrl knows (lockupViewModel, videoRenderer, shortsLockupViewModel,
+tileRenderer, …) wherever they sit, so moved shelves and new wrappers don't break screens; the
+streams come from several player clients tried in turn (visionos, ios_producer, android_vr, as in
+yt-dlp 2026.12), each checked with one small range request, and the one that worked is tried first
+next time; a bot check gets a new visitor ID and one more try; a newer client list can be dropped in
+`~/.config/tubectrl/innertube.json` without a new build (see src/yt/clients.rs); and an optional
+Piped or Invidious instance (Settings → YouTube connection) is asked when every client fails. The
+playback log (Settings → Copy the playback log) says which client was used.
 
-**Full server dashboard**: activity and what's playing, users (permissions, library access,
-passwords), libraries (add with a folder browser, scan, folders), scheduled tasks, plugins and
-the catalogue, logs, the activity log, devices, API keys, server settings and editing an item's
-details.
+## Install (on the phone)
 
-**Privacy and security**: your password is never stored; the sign-in token is encrypted with a
-key kept in the keyring, and so are the download list and offline positions. **App lock** with
-its own PIN (at least 6 digits, PBKDF2 with 600,000 rounds and a keyring pepper) and optional
-fingerprint unlock through fprintd, wrong-PIN waits that survive restarts, lock again after a
-chosen time, and "Forgot PIN?"; while locked your sign-ins stay encrypted with the PIN, and music
-and downloads that are already running carry on. Credentials never go over plain HTTP unless you
-chose that server's http:// address after a clear warning, and never to another site.
-Telemetry-free: JellyCtrl only talks to your own server (and, to find servers, a short broadcast
-on your own network).
+```sh
+sudo apk add gtk4.0 libadwaita gnome-keyring webkit2gtk-6.0 gst-plugins-good gst-plugins-bad gst-libav gst-plugins-rs-gtk4 gst-plugins-rs-dav1d
+tar xzf TubeCtrl-Linux-1.0.0-aarch64-alpine.tar.gz && cd TubeCtrl-Linux-1.0.0-aarch64-alpine
+sh install.sh
+```
 
-**Everything else**: finds servers on your network, Quick Connect sign-in and approving Quick
-Connect codes for other devices, several accounts and servers, change your password, **Open in
-ArrCtrl** and **Request in SeerrCtrl** from movie and series pages (when those apps are
-installed), `jellyctrl://item?…` links from ArrCtrl's "Play in JellyCtrl", settings backup and
-restore in the same file format as the Android app (settings only, never sign-ins or the PIN),
-the **Ctrl Tonal look** (every screen built from deep tones of one colour, worked out from your
-phone's accent colour with "Colour from wallpaper", on by default, or from JellyCtrl's own teal;
-solid rounded cards, a floating pill tab bar, and "Reduce transparency" for a solid one), light,
-dark and black themes, a tablet layout, and English, Dutch, French and German (following the phone's language).
-
-Not possible on Phosh: hiding the app in screenshots and in the app switcher (no such feature
-exists for apps there), picture-in-picture, the brightness swipe gesture (apps can't set the
-screen brightness), choosing between Android's Media3 and mpv players (there's one GStreamer
-player here, with the server converting what it can't play) and its hardware-decoding switch (the
-hardware decoder is used whenever it works, software decoding when it doesn't; the setting is kept
-for backups), and audio passthrough (the phone has no HDMI or S/PDIF output; the setting is kept for backups).
-Download progress shows as a notification text that updates, as Phosh has no progress
-notifications. "Colour from wallpaper" uses the accent colour you pick in Phosh's settings, as
-Phosh has no colours taken from the wallpaper itself, and the tab bar is see-through without
-blurring what is under it (GTK can't blur behind a widget). "Forgot PIN?" asks for your fingerprint first when one is enrolled, as Phosh
-offers apps no way to ask for the phone's own screen lock.
+All of these are already on a Phosh install with the other Ctrl apps (webkit2gtk-6.0 is needed for
+the Google sign-in page).
 
 ## Build
 
-```sh
-scripts/make-sysroot.sh                            # once: the phone's libraries (Alpine aarch64)
-scripts/build-phone.sh --release                   # cross-build for the phone
-PHONE=user@172.16.42.1 scripts/install-phone.sh    # build and install into the phone's ~/.local
-scripts/make-release.sh                            # the release tarball
-cargo run                                          # run on this computer for testing
-python3 -I scripts/i18n.py table . <JellyCtrl Android>/app/src/main/res   # translation tables
-```
+Cross-compiled on a PC, never on the phone: `scripts/build-phone.sh --release` (target
+aarch64-unknown-linux-musl, the Alpine sysroot from `scripts/make-sysroot.sh`),
+`scripts/install-phone.sh`, `scripts/make-release.sh`. Host checks without WebKitGTK:
+`cargo test --no-default-features` (unit tests, and mock tests of the signed-in calls);
+`cargo test --no-default-features -- --ignored` runs read-only checks against the real YouTube,
+SponsorBlock and Return YouTube Dislike. Translations: `python3 -I scripts/i18n.py`. App icon:
+`python3 -I scripts/make-icon.py data/icons/com.vknxworks.TubeCtrl.png`.
 
-For checking screens on a device: `JELLYCTRL_TAB=search`, `JELLYCTRL_PAGE=you` (or `settings`,
-`downloads`, `item/<id>`, `play/<id>`, `admin`, `livetv`, `now-playing`, …),
-`JELLYCTRL_THEME=light`, `JELLYCTRL_SEARCH=<text>` and
-`JELLYCTRL_SIGNIN='<address>|<user>|<password>'` (signs in when there's no account yet).
-`JELLYCTRL_TEST=1` runs a separate test instance (its own app ID and keyring items; point
-`XDG_CONFIG_HOME`, `XDG_DATA_HOME` and `XDG_CACHE_HOME` at a temporary folder too); there,
-`JELLYCTRL_TEST_SEEKS=8:600000,20:30000` seeks the player (after 8 s to 600000 ms, …).
-`JELLYCTRL_HW_DECODE=0` decodes video in software only, and in a test instance
-`JELLYCTRL_TEST_DIPS=20,40` fakes a short network buffering dip after 20 and 40 s.
+Test hooks (with `TUBECTRL_TEST=1`: own app ID, keyring items and MPRIS name): `TUBECTRL_TAB`,
+`TUBECTRL_PAGE` (watch/<id>[/<s>], channel/<id>, playlist/<id>, search/<q>, settings,
+sponsorblock, signin, signin-browser, signin-code, …), `TUBECTRL_THEME`, `TUBECTRL_HW_DECODE=0`,
+`TUBECTRL_PLAYER_CLIENTS`, `TUBECTRL_TEST_SEEKS`, `TUBECTRL_TEST_HANG`, `TUBECTRL_TEST_BACK`,
+`TUBECTRL_TEST_CLOSE`, `TUBECTRL_TEST_SHORTS_NEXT`, `TUBECTRL_SIGNIN_UA`.
 
-**Playback diagnostics**: when a video stutters or gets stuck, `~/.local/state/jellyctrl/playback.log`
-(the one before it in `playback.log.1`, 256 KB each) tells why. It holds only technical facts:
-how the video plays (direct or converted), codecs, picture size and bit rates, the decoders GStreamer
-picked, pictures shown and dropped, the network buffer and speed, CPU use and temperature every
-10 s, seeks, buffering and what the watchdog did; never addresses, sign-ins, titles or other
-personal data. Attach it when you report a playback problem.
+## Licence
 
-## License
+GPL-3.0-only. The like, dislike, subscriptions, bell and shield glyphs are Material Icons
+(Apache 2.0). Not affiliated with YouTube or Google.
 
-GPL-3.0-only, like JellyCtrl. © VKNXWorks. JellyCtrl is an independent app and isn't made by or
-affiliated with the Jellyfin project.
+## Not possible on Phosh (and other limits)
+
+Picture-in-picture doesn't exist on Phosh (no floating windows): TubeCtrl has its own mini player
+inside the app instead, and background playback with lock-screen controls. Phosh has no share
+sheet: Share copies the link. Linux picks one app for all https:// links, not one per site, so
+"Web links too" makes TubeCtrl the handler of every web link and it hands non-YouTube links straight
+to the browser that had them (turning it off gives them back). Downloads are intentionally not part
+of TubeCtrl (streaming only). Writing comments, live chat, memberships, YouTube Music, and
+age-restricted or members-only videos (they need a signed-in web player that YouTube guards with
+"proof of origin" tokens) are not supported. Signing in uses Google's own page in an embedded
+browser view or the TV app's device code: Google may ask you to confirm it on another device, may
+show "This browser or app may not be secure" for some accounts, and could stop allowing either way
+at any time; YouTube's terms don't allow third-party clients, so signing in is at your own risk. It
+was tested up to Google's password step (no real account was used); the first real sign-in is for
+you to check. YouTube can break the anonymous streams too; see "When YouTube changes something".

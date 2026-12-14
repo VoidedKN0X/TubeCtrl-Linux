@@ -69,7 +69,7 @@ pub fn open(win: &Window) {
     stats.append(&stat(&lib.playlists.len().to_string(), t("Playlists")));
     body.append(&stats);
 
-    let g = Group::new(Some(t("Your stuff"))).with_footer(t("Everything here stays on this phone. TubeCtrl has no account and sends nothing about you anywhere."));
+    let g = Group::new(Some(t("Your stuff"))).with_footer(t("Everything here stays on this phone. Only when you sign in does YouTube see your account; TubeCtrl itself sends nothing about you anywhere."));
     let w = win.clone();
     g.add(&widgets::nav_row(t("History"), None, Some("document-open-recent-symbolic"), move || crate::ui::library::open_history(&w)));
     let w = win.clone();
