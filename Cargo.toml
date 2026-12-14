@@ -6,6 +6,8 @@ license = "GPL-3.0-only"
 description = "TubeCtrl for Linux phones: YouTube without ads, with SponsorBlock, Return YouTube Dislike and DeArrow built in (GTK4/libadwaita)"
 
 [features]
+# Test and debug hooks (screens, mocks, measuring): never in release builds.
+testhooks = []
 # Google sign-in in a browser view needs the system WebKitGTK (webkit2gtk-6.0, on the phone).
 # Builds without it (cargo test on a PC without WebKit: --no-default-features) keep the code sign-in.
 default = ["webview"]

@@ -1,0 +1,24 @@
+# TubeCtrl for Linux phones: development
+
+Notes for building and testing TubeCtrl. For what the app does and how to install it, see README.md.
+
+## Build
+
+Cross-compiled on a PC, never on the phone: `scripts/build-phone.sh --release` (target
+aarch64-unknown-linux-musl, the Alpine sysroot from `scripts/make-sysroot.sh`),
+`scripts/install-phone.sh`, `scripts/make-release.sh`. Host checks without WebKitGTK:
+`cargo test --no-default-features` (unit tests, and mock tests of the signed-in calls);
+`cargo test --no-default-features -- --ignored` runs read-only checks against the real YouTube,
+SponsorBlock and Return YouTube Dislike. Translations: `python3 -I scripts/i18n.py`. App icon:
+`python3 -I scripts/make-icon.py data/icons/com.vknxworks.TubeCtrl.png`.
+
+Test hooks exist only in builds with the `testhooks` feature (`scripts/build-phone.sh --release --features testhooks`); release builds never have them. Test hooks (with `TUBECTRL_TEST=1`: own app ID, keyring items and MPRIS name): `TUBECTRL_TAB`,
+`TUBECTRL_PAGE` (watch/<id>[/<s>], channel/<id>, playlist/<id>, search/<q>, settings,
+sponsorblock, signin, signin-browser-cookies, signin-browser, signin-code, …), `TUBECTRL_THEME`, `TUBECTRL_HW_DECODE=0`,
+`TUBECTRL_PLAYER_CLIENTS`, `TUBECTRL_TEST_SEEKS`, `TUBECTRL_TEST_HANG`, `TUBECTRL_TEST_BACK`,
+`TUBECTRL_TEST_CLOSE`, `TUBECTRL_TEST_SHORTS_NEXT`, `TUBECTRL_SIGNIN_UA`, `TUBECTRL_WIDTHS=<s>`
+(prints widgets that stick out past the window's edge), `TUBECTRL_TEST_SCROLL=<s>` (scrolls the
+watch page to the end, prints how far and which gestures could take a swipe), `TUBECTRL_TEST_DESC=<s>`
+(description sheet), `TUBECTRL_TEST_FRAMES=<s>` (scrolls the tab's list for 4 s and prints frame
+times), `TUBECTRL_TEST_WEBLINKS=on|off`, `TUBECTRL_TEST_PROFILES=1` (lists the browsers and cookie
+stores sign-in would read, without reading them), `TUBECTRL_BROWSER_DIRS`, `TUBECTRL_TEST_NO_BROWSER=1`; `CTRL_BLUR=0` (no blur), `CTRL_BLUR_RADIUS`.

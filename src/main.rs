@@ -3,6 +3,19 @@
 //! DeArrow built in, on GTK4/libadwaita. Talks to YouTube's own InnerTube API (no sign-in) and
 //! plays the streams with GStreamer.
 
+/// A test or debug hook from the environment (`<APP>_TAB`, …): only in builds with the
+/// `testhooks` feature; release builds don't read (or contain) them.
+#[macro_export]
+macro_rules! hook {
+    ($name:literal) => {{
+        #[cfg(feature = "testhooks")]
+        let v = std::env::var($name);
+        #[cfg(not(feature = "testhooks"))]
+        let v: Result<String, std::env::VarError> = Err(std::env::VarError::NotPresent);
+        v
+    }};
+}
+
 mod data;
 mod ext;
 mod i18n;
@@ -29,8 +42,11 @@ pub const APP_ID: &str = "com.vknxworks.TubeCtrl";
 /// name; point HOME and the XDG folders at a temporary folder too). It never touches the TubeCtrl
 /// you use or its library.
 pub fn test_mode() -> bool {
+    if !cfg!(feature = "testhooks") {
+        return false;
+    }
     static T: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *T.get_or_init(|| std::env::var_os("TUBECTRL_TEST").is_some())
+    *T.get_or_init(|| crate::hook!("TUBECTRL_TEST").ok().map(std::ffi::OsString::from).is_some())
 }
 
 /// The application ID (also the keyring items' "application" attribute).
@@ -52,9 +68,17 @@ pub fn background_busy() -> bool {
     player::is_playing_in_background() || data::notifier::wanted()
 }
 
+/// This program's path for desktop entries (autostart, web links): never the " (deleted)" that
+/// /proc/self/exe shows while an update replaces the running file.
+pub fn exe_path() -> String {
+    let p = std::env::current_exe().map(|p| p.to_string_lossy().to_string()).unwrap_or_default();
+    let p = p.strip_suffix(" (deleted)").unwrap_or(&p).to_string();
+    if p.is_empty() { "tubectrl".to_string() } else { p }
+}
+
 fn main() -> gtk::glib::ExitCode {
     tracing_subscriber::fmt()
-        .with_env_filter(tracing_subscriber::EnvFilter::try_from_env("TUBECTRL_LOG").unwrap_or_else(|_| "warn,tubectrl=info".into()))
+        .with_env_filter(tracing_subscriber::EnvFilter::try_from_env("TUBECTRL_LOG").unwrap_or_else(|_| "warn".into()))
         .init();
     let _ = rt::rt();
     let _ = gst::init();
@@ -63,7 +87,7 @@ fn main() -> gtk::glib::ExitCode {
     app.connect_startup(|app| {
         let p = data::prefs::load();
         // For checking screens on a device: TUBECTRL_THEME=light|dark|black overrides the setting.
-        let theme = std::env::var("TUBECTRL_THEME").unwrap_or(p.theme.clone());
+        let theme = crate::hook!("TUBECTRL_THEME").unwrap_or(p.theme.clone());
         // Icons ship inside the binary, so the phone's icon theme needn't have them.
         if let Some(display) = gtk::gdk::Display::default() {
             gtk::IconTheme::for_display(&display).add_resource_path("/com/vknxworks/TubeCtrl/icons");
@@ -148,19 +172,21 @@ fn activate(app: &adw::Application, show: bool) {
     std::mem::forget(app.hold());
     win.start();
     data::defaults::migrate();
+    // Keeps the autostart entry right (its program path after an update, or gone when no bell is on).
+    data::notifier::sync_autostart();
     // TUBECTRL_TEST_WEBLINKS=on|off (test mode, temporary XDG dirs): turns "Web links too" on or
     // off and prints who has https links after 3 s.
     if test_mode() {
         // TUBECTRL_TEST_PROFILES=1: lists the browser profiles sign-in would read (names only; no
         // cookies are read).
-        if std::env::var("TUBECTRL_TEST_PROFILES").is_ok() {
+        if crate::hook!("TUBECTRL_TEST_PROFILES").is_ok() {
             let def = data::browser_cookies::default_app().and_then(|a| a.id()).map(|s| s.to_string());
             eprintln!("TEST profiles: default browser {def:?}");
             for b in data::browser_cookies::installed() {
                 eprintln!("TEST profiles: {} ({}, {:?}): started={} cookie stores={:?}", b.name, b.id, b.family, data::browser_cookies::has_profile(&b), data::browser_cookies::cookie_files(&b));
             }
         }
-        if let Ok(v) = std::env::var("TUBECTRL_TEST_WEBLINKS") {
+        if let Ok(v) = crate::hook!("TUBECTRL_TEST_WEBLINKS") {
             eprintln!("TEST weblinks: before: {:?}", data::defaults::web_default());
             eprintln!("TEST weblinks: set {v}: {}", data::defaults::set_web_links(v == "on"));
             gtk::glib::timeout_add_seconds_local_once(3, || eprintln!("TEST weblinks: after: {:?} takes={}", data::defaults::web_default(), data::defaults::takes_web_links()));

@@ -100,7 +100,7 @@ pub fn browser(win: &Window) {
     let session = webkit6::NetworkSession::new_ephemeral();
     let settings = webkit6::Settings::new();
     // For trying others on a device: TUBECTRL_SIGNIN_UA ("default" = WebKit's own).
-    let ua = std::env::var("TUBECTRL_SIGNIN_UA").ok().filter(|_| crate::test_mode()).unwrap_or_else(|| BROWSER_UA.to_string());
+    let ua = crate::hook!("TUBECTRL_SIGNIN_UA").ok().filter(|_| crate::test_mode()).unwrap_or_else(|| BROWSER_UA.to_string());
     if ua != "default" {
         settings.set_user_agent(Some(&ua));
     }

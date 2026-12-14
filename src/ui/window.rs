@@ -86,7 +86,7 @@ impl Window {
         // TUBECTRL_WIDTHS=8 (test mode): every 8 s, prints the window's width and every shown widget
         // that sticks out past its right edge (or asks for more width than the window has).
         if crate::test_mode() {
-            if let Some(secs) = std::env::var("TUBECTRL_WIDTHS").ok().and_then(|v| v.parse::<u32>().ok()) {
+            if let Some(secs) = crate::hook!("TUBECTRL_WIDTHS").ok().and_then(|v| v.parse::<u32>().ok()) {
                 let ww = win.downgrade();
                 gtk::glib::timeout_add_seconds_local(secs, move || {
                     let Some(win) = ww.upgrade() else { return gtk::glib::ControlFlow::Break };

@@ -119,11 +119,11 @@ pub fn active() -> Option<Rc<Player>> {
 
 /// Something plays (or is paused) and should go on with the window closed.
 pub fn is_playing_in_background() -> bool {
-    active().is_some_and(|p| p.video.borrow().is_some() && !p.closed.get() && prefs::load().background_play)
+    active().is_some_and(|p| p.video.borrow().is_some() && !p.closed.get() && { let pr = prefs::load(); pr.background_play && pr.run_in_background })
 }
 
 fn hw_decoding_allowed() -> bool {
-    std::env::var("TUBECTRL_HW_DECODE").map(|v| v != "0").unwrap_or_else(|_| prefs::load().hw_decoding)
+    crate::hook!("TUBECTRL_HW_DECODE").map(|v| v != "0").unwrap_or_else(|_| prefs::load().hw_decoding)
 }
 
 /// The player, made when there's none yet.
@@ -206,7 +206,7 @@ fn test_hooks(p: &Rc<Player>) {
     if !crate::test_mode() {
         return;
     }
-    for (secs, ms) in std::env::var("TUBECTRL_TEST_SEEKS").unwrap_or_default().split(',').filter_map(|s| s.split_once(':')).filter_map(|(a, b)| Some((a.parse::<u64>().ok()?, b.parse::<i64>().ok()?))) {
+    for (secs, ms) in crate::hook!("TUBECTRL_TEST_SEEKS").unwrap_or_default().split(',').filter_map(|s| s.split_once(':')).filter_map(|(a, b)| Some((a.parse::<u64>().ok()?, b.parse::<i64>().ok()?))) {
         let w = Rc::downgrade(p);
         gtk::glib::timeout_add_local_once(std::time::Duration::from_secs(secs), move || {
             if let Some(p) = w.upgrade() {
@@ -215,7 +215,7 @@ fn test_hooks(p: &Rc<Player>) {
             }
         });
     }
-    if let Some(secs) = std::env::var("TUBECTRL_TEST_HANG").ok().and_then(|v| v.parse::<u64>().ok()) {
+    if let Some(secs) = crate::hook!("TUBECTRL_TEST_HANG").ok().and_then(|v| v.parse::<u64>().ok()) {
         let w = Rc::downgrade(p);
         gtk::glib::timeout_add_local_once(std::time::Duration::from_secs(secs), move || {
             if let Some(p) = w.upgrade() {

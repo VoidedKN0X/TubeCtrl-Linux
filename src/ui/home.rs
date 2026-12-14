@@ -131,28 +131,28 @@ pub fn page(win: &Window) -> adw::NavigationPage {
         crate::ui::shorts::tab_visible(st.visible_child_name().as_deref() == Some("shorts"));
     });
     // For checking screens on a device: TUBECTRL_TAB=shorts, TUBECTRL_PAGE=you|settings|watch/<id>|…
-    if let Ok(t) = std::env::var("TUBECTRL_TAB") {
+    if let Ok(t) = crate::hook!("TUBECTRL_TAB") {
         stack.set_visible_child_name(&t);
     }
     // TUBECTRL_TEST_BACK=10: back from the page after 10 s (the mini player); TUBECTRL_TEST_CLOSE=20:
     // closes the window after 20 s (background playback).
     if crate::test_mode() {
-        if let Some(secs) = std::env::var("TUBECTRL_TEST_BACK").ok().and_then(|v| v.parse::<u32>().ok()) {
+        if let Some(secs) = crate::hook!("TUBECTRL_TEST_BACK").ok().and_then(|v| v.parse::<u32>().ok()) {
             let w = win.clone();
             gtk::glib::timeout_add_seconds_local_once(secs, move || w.pop());
         }
         // TUBECTRL_TEST_FRAMES=12: after 12 s, scrolls the visible tab's list for 4 s, one step a
         // frame (as a fling does), and prints the frame times (with or without blur: CTRL_BLUR=0).
-        if let Some(secs) = std::env::var("TUBECTRL_TEST_FRAMES").ok().and_then(|v| v.parse::<u32>().ok()) {
+        if let Some(secs) = crate::hook!("TUBECTRL_TEST_FRAMES").ok().and_then(|v| v.parse::<u32>().ok()) {
             let st = stack.clone();
             gtk::glib::timeout_add_seconds_local_once(secs, move || frame_test(&st));
         }
-        if let Some(secs) = std::env::var("TUBECTRL_TEST_CLOSE").ok().and_then(|v| v.parse::<u32>().ok()) {
+        if let Some(secs) = crate::hook!("TUBECTRL_TEST_CLOSE").ok().and_then(|v| v.parse::<u32>().ok()) {
             let w = win.clone();
             gtk::glib::timeout_add_seconds_local_once(secs, move || w.widget().close());
         }
     }
-    if let Ok(p) = std::env::var("TUBECTRL_PAGE") {
+    if let Ok(p) = crate::hook!("TUBECTRL_PAGE") {
         let w = win.clone();
         gtk::glib::timeout_add_local_once(std::time::Duration::from_millis(300), move || crate::ui::open_target(&w, &p));
     }

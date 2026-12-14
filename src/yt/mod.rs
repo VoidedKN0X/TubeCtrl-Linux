@@ -149,7 +149,7 @@ pub async fn call(endpoint: &str, client: &ClientSpec, mut body: Value) -> anyho
     }
     body["context"] = ctx;
     // Tests point InnerTube at a local mock (a test instance or cargo test only).
-    let base = std::env::var("TUBECTRL_INNERTUBE_BASE").ok().filter(|_| crate::test_mode() || cfg!(test)).unwrap_or_else(|| format!("https://{}", client.host));
+    let base = crate::hook!("TUBECTRL_INNERTUBE_BASE").ok().filter(|_| crate::test_mode() || cfg!(test)).unwrap_or_else(|| format!("https://{}", client.host));
     let url = format!("{base}/youtubei/v1/{endpoint}?prettyPrint=false");
     let auth = crate::data::account::auth_headers(&client.key).await;
     let signed = !auth.is_empty();

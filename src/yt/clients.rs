@@ -131,7 +131,7 @@ pub fn players() -> Vec<ClientSpec> {
     if list.is_empty() {
         list = builtin_players();
     }
-    let pinned: Vec<String> = std::env::var("TUBECTRL_PLAYER_CLIENTS")
+    let pinned: Vec<String> = crate::hook!("TUBECTRL_PLAYER_CLIENTS")
         .ok()
         .or_else(|| Some(crate::data::prefs::read_fresh().player_client).filter(|s| !s.is_empty() && s != "auto"))
         .map(|s| s.split(',').map(|x| x.trim().to_string()).collect())

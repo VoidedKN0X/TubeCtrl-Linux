@@ -105,6 +105,10 @@ fn fill(win: &Window, body: &gtk::Box) {
     g.add(&widgets::choice_row(win, t("Video codec"), Some("video-x-generic-symbolic"), codecs, s.codec.clone(), |v| update(|p| p.codec = v)));
     let speeds: Vec<(i32, String)> = prefs::SPEEDS.iter().map(|x| ((x * 100.0) as i32, if (*x - 1.0).abs() < 0.01 { t("Normal").to_string() } else { format!("{x}×") })).collect();
     g.add(&widgets::choice_row(win, t("Default speed"), Some("media-seek-forward-symbolic"), speeds, (s.default_speed * 100.0) as i32, |v| update(|p| p.default_speed = v as f64 / 100.0)));
+    g.add(&widgets::switch_row(t("Run in the background"), Some(t("New-video notifications and background playback while TubeCtrl is closed. Off: closing TubeCtrl quits it")), Some("preferences-system-time-symbolic"), s.run_in_background, |v| {
+        update(|p| p.run_in_background = v);
+        crate::data::notifier::sync_autostart();
+    }));
     g.add(&widgets::switch_row(t("Background playback"), Some(t("Keeps playing with the screen off or TubeCtrl closed, with controls on the lock screen")), Some("audio-headphones-symbolic"), s.background_play, |v| {
         update(|p| {
             p.background_play = v;
@@ -219,6 +223,12 @@ fn youtube_group(win: &Window, s: &prefs::Prefs) -> Group {
     g.add(&widgets::button_row(t("Clear the picture cache"), None, Some("edit-clear-all-symbolic"), move || {
         crate::ui::images::clear_cache();
         w.toast(t("Done"));
+    }));
+    g.add(&widgets::switch_row(t("Save playback diagnostics"), Some(t("Keeps a small technical log of video playback on this phone, for bug reports")), Some("document-properties-symbolic"), prefs::load().playback_diagnostics, |on| {
+        update(|p| p.playback_diagnostics = on);
+        if !on {
+            crate::player::diag::clear();
+        }
     }));
     let w = win.clone();
     g.add(&widgets::button_row(t("Copy the playback log"), Some(t("Technical facts only (codecs, decoder, what the watchdog did), no titles or addresses")), Some("edit-copy-symbolic"), move || {

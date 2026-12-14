@@ -70,7 +70,7 @@ fn browser_for(app: &gio::AppInfo) -> Option<Browser> {
     let id = app.id()?.to_string();
     let (family, dirs, keyring_name) = known(&id)?;
     // Tests: TUBECTRL_BROWSER_DIRS=dir1:dir2 instead (synthetic profiles).
-    let dirs = match std::env::var("TUBECTRL_BROWSER_DIRS") {
+    let dirs = match crate::hook!("TUBECTRL_BROWSER_DIRS") {
         Ok(v) => v.split(':').filter(|s| !s.is_empty()).map(PathBuf::from).collect(),
         Err(_) => dirs,
     };
@@ -111,7 +111,7 @@ pub fn installed() -> Vec<Browser> {
 pub fn open_signin(b: &Browser) -> bool {
     const URL: &str = "https://accounts.google.com/ServiceLogin?service=youtube&continue=https://www.youtube.com/";
     // Tests: TUBECTRL_TEST_NO_BROWSER=1 doesn't start it.
-    if crate::test_mode() && std::env::var("TUBECTRL_TEST_NO_BROWSER").is_ok() {
+    if crate::test_mode() && crate::hook!("TUBECTRL_TEST_NO_BROWSER").is_ok() {
         return true;
     }
     match gio::AppInfo::all().into_iter().find(|a| a.id().is_some_and(|x| x == b.id.as_str())) {
@@ -323,7 +323,7 @@ pub fn chromium_decrypt(enc: &[u8], keys: &[[u8; 16]], meta_version: i64) -> Opt
 /// The "<name> Safe Storage" password from the Secret Service (gnome-keyring), as Chromium keeps it.
 fn safe_storage_password(keyring_name: &str) -> Option<Vec<u8>> {
     // Tests: TUBECTRL_TEST_SAFE_STORAGE=<password> instead of the keyring.
-    if let Ok(p) = std::env::var("TUBECTRL_TEST_SAFE_STORAGE") {
+    if let Ok(p) = crate::hook!("TUBECTRL_TEST_SAFE_STORAGE") {
         return Some(p.into_bytes());
     }
     let label = format!("{keyring_name} Safe Storage");
@@ -483,6 +483,7 @@ mod tests {
     /// A synthetic Chromium profile: "Cookies" with v10 and v11 values (meta version 24: the
     /// host's SHA-256 in front), the v11 key from the "Safe Storage" password.
     #[test]
+    #[cfg_attr(not(feature = "testhooks"), ignore = "needs the testhooks feature")]
     fn chromium_session() {
         let _serial = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
         use sha2::Digest;

@@ -35,6 +35,9 @@ progressbar > trough > progress { background: var(--accent-bg-color); }
 }
 .ctrl-tab { min-width: 32px; min-height: 48px; padding: 0 12px; margin: 6px 0; border-radius: 999px; background: transparent; color: var(--ctrl-muted); box-shadow: none; transition: background 200ms, color 200ms; }
 .ctrl-tab.selected { background: var(--ctrl-tab-fill); color: var(--ctrl-tab-ink); min-width: 44px; }
+/* What a blurred bar blurs has the page background under it (Haze's backgroundColor): a see-through page
+   would show through sharp. */
+.ctrl-blur-source { background-color: var(--window-bg-color); }
 /* No blur (Reduce transparency, cairo, slow frames): the solid bar tone (blurbar.rs). */
 .ctrl-tabbar.solid { background: var(--ctrl-highest); }
 

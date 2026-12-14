@@ -284,7 +284,7 @@ pub fn tab(win: &Window) -> gtk::Widget {
     SHORTS.with(|s| s.replace(Some(me.clone())));
     // For checking on a device: TUBECTRL_TEST_SHORTS_NEXT=8 swipes to the next Short every 8 s.
     if crate::test_mode() {
-        if let Some(secs) = std::env::var("TUBECTRL_TEST_SHORTS_NEXT").ok().and_then(|v| v.parse::<u32>().ok()) {
+        if let Some(secs) = crate::hook!("TUBECTRL_TEST_SHORTS_NEXT").ok().and_then(|v| v.parse::<u32>().ok()) {
             let c = carousel.clone();
             gtk::glib::timeout_add_seconds_local(secs, move || {
                 let i = c.position().round() as u32 + 1;

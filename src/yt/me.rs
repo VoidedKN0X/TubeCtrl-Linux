@@ -277,6 +277,7 @@ mod mock_tests {
     }
 
     #[test]
+    #[cfg_attr(not(feature = "testhooks"), ignore = "needs the testhooks feature")]
     fn signed_in_calls() {
         let mut port = 0;
         let log = serve(&mut port);

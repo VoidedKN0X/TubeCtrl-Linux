@@ -77,7 +77,7 @@ pub fn set_web_links(on: bool) -> bool {
         if let Some(prev) = default_id(WEB_SCHEMES[0]).filter(|p| !is_mine(p)) {
             crate::data::prefs::update(|p| p.browser_id = prev);
         }
-        let exe = std::env::current_exe().map(|p| p.to_string_lossy().to_string()).unwrap_or_else(|_| "tubectrl".into());
+        let exe = crate::exe_path();
         let entry = format!(
             "[Desktop Entry]\nType=Application\nName=TubeCtrl (web links)\nExec={exe} %U\nIcon={id}\nTerminal=false\nNoDisplay=true\nMimeType=x-scheme-handler/https;x-scheme-handler/http;\n",
             id = crate::APP_ID
@@ -133,6 +133,8 @@ pub fn set_web_links(on: bool) -> bool {
 pub fn migrate() {
     if default_id(WEB_SCHEMES[0]).is_some_and(|x| x == my_id()) {
         tracing::info!("web links: moving to {}", web_id());
+        set_web_links(true);
+    } else if std::fs::read_to_string(web_file()).is_ok_and(|s| s.contains(" (deleted)")) {
         set_web_links(true);
     }
 }

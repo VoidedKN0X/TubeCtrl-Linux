@@ -522,5 +522,9 @@
 "{n} week ago": "il y a {n} semaine",
 "{n} weeks ago": "il y a {n} semaines",
 "{n} year ago": "il y a {n} an",
-"{n} years ago": "il y a {n} ans"
+"{n} years ago": "il y a {n} ans",
+"Save playback diagnostics": "Enregistrer les diagnostics de lecture",
+"Keeps a small technical log of video playback on this phone, for bug reports": "Conserve sur ce téléphone un petit journal technique de la lecture vidéo, pour les rapports de bug",
+"Run in the background": "Exécuter en arrière-plan",
+"New-video notifications and background playback while TubeCtrl is closed. Off: closing TubeCtrl quits it": "Notifications de nouvelles vidéos et lecture en arrière-plan quand TubeCtrl est fermé. Désactivé : fermer TubeCtrl le quitte"
 }

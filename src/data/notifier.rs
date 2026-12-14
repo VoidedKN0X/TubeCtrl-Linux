@@ -19,7 +19,7 @@ fn state_path() -> std::path::PathBuf {
 
 /// Any channel has its bell on.
 pub fn wanted() -> bool {
-    library::with(|l| l.subscriptions.iter().any(|s| s.notify))
+    crate::data::prefs::load().run_in_background && library::with(|l| l.subscriptions.iter().any(|s| s.notify))
 }
 
 fn autostart_path() -> std::path::PathBuf {
@@ -34,7 +34,7 @@ pub fn sync_autostart() {
     }
     let p = autostart_path();
     if wanted() {
-        let exe = std::env::current_exe().map(|e| e.to_string_lossy().to_string()).unwrap_or_else(|_| "tubectrl".into());
+        let exe = crate::exe_path();
         let body = format!("[Desktop Entry]\nType=Application\nName=TubeCtrl\nComment=New videos from channels you ring the bell for\nExec={exe} --background\nIcon={}\nNoDisplay=true\nX-GNOME-Autostart-enabled=true\n", crate::APP_ID);
         if let Some(d) = p.parent() {
             let _ = std::fs::create_dir_all(d);

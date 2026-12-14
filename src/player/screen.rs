@@ -229,7 +229,7 @@ fn build(win: &Window, p: &Rc<Player>) -> Rc<Ui> {
     // prints where it got and any gesture under the details that could take a swipe first.
     // TUBECTRL_TEST_DESC=12: opens the description sheet.
     if crate::test_mode() {
-        if let Some(secs) = std::env::var("TUBECTRL_TEST_SCROLL").ok().and_then(|v| v.parse::<u32>().ok()) {
+        if let Some(secs) = crate::hook!("TUBECTRL_TEST_SCROLL").ok().and_then(|v| v.parse::<u32>().ok()) {
             let uiw = Rc::downgrade(&ui);
             glib::timeout_add_seconds_local_once(secs, move || {
                 let Some(ui) = uiw.upgrade() else { return };
@@ -281,7 +281,7 @@ fn build(win: &Window, p: &Rc<Player>) -> Rc<Ui> {
                 eprintln!("TEST scroll: {rows} related/queue rows");
             });
         }
-        if let Some(secs) = std::env::var("TUBECTRL_TEST_DESC").ok().and_then(|v| v.parse::<u32>().ok()) {
+        if let Some(secs) = crate::hook!("TUBECTRL_TEST_DESC").ok().and_then(|v| v.parse::<u32>().ok()) {
             let uiw = Rc::downgrade(&ui);
             glib::timeout_add_seconds_local_once(secs, move || {
                 let Some(ui) = uiw.upgrade() else { return };

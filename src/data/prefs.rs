@@ -15,6 +15,10 @@ pub const CAPTION_SIZES: [u32; 5] = [75, 100, 125, 150, 200];
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 #[serde(default)]
 pub struct Prefs {
+    /// TubeCtrl may keep running with the window closed (new-video checks, background playback).
+    pub run_in_background: bool,
+    /// Keep a small technical playback log (for bug reports). Off unless you turn it on.
+    pub playback_diagnostics: bool,
     /// "system", "light", "dark" or "black".
     pub theme: String,
     /// The tones come from the phone's accent colour instead of TubeCtrl's red.
@@ -86,6 +90,8 @@ pub struct Prefs {
 impl Default for Prefs {
     fn default() -> Self {
         Self {
+            run_in_background: true,
+            playback_diagnostics: false,
             theme: "system".into(),
             wallpaper_colour: true,
             reduce_transparency: false,

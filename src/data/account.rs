@@ -228,7 +228,7 @@ pub struct DeviceCode {
 }
 
 fn oauth_base() -> String {
-    std::env::var("TUBECTRL_OAUTH_BASE").ok().filter(|_| crate::test_mode() || cfg!(test)).unwrap_or_else(|| "https://oauth2.googleapis.com".into())
+    crate::hook!("TUBECTRL_OAUTH_BASE").ok().filter(|_| crate::test_mode() || cfg!(test)).unwrap_or_else(|| "https://oauth2.googleapis.com".into())
 }
 
 /// Asks Google for a sign-in code to enter on another device.
