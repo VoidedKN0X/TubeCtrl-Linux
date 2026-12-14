@@ -10,6 +10,7 @@ pub mod diag;
 pub mod engine;
 pub mod mini;
 pub mod mpris;
+pub mod relay;
 pub mod screen;
 
 use std::cell::{Cell, RefCell};
@@ -33,6 +34,8 @@ const STALL_MS: i64 = 20_000;
 const STUCK_MS: i64 = 12_000;
 /// Asked to play, ready to, but standing still in PAUSED this long: push it to PLAYING.
 const KICK_MS: i64 = 3_000;
+/// A video that has no length yet this long after starting is started again.
+const START_MS: i64 = 7_000;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Mode {
@@ -97,6 +100,8 @@ pub struct Player {
     shown_full_label: Cell<bool>,
     /// Signed in: this video was reported watched to your account.
     marked: Cell<bool>,
+    /// When the engine was last given a stream (monotonic ms).
+    started_at: Cell<i64>,
 }
 
 thread_local! {
@@ -175,6 +180,7 @@ fn ensure(win: &Window) -> Option<Rc<Player>> {
         software_only: Cell::new(!hw),
         shown_full_label: Cell::new(false),
         marked: Cell::new(false),
+        started_at: Cell::new(0),
     });
     ACTIVE.with(|a| a.replace(Some(p.clone())));
     p.wire_engine();
@@ -451,7 +457,14 @@ impl Player {
             _ if s.live => (s.hls.clone().unwrap_or_default(), Choice { video: None, audio: None }),
             _ => {
                 let c = crate::yt::dash::choose(&s, max_h, &p.codec, self.audio_only.get(), self.audio_track.borrow().as_deref());
-                match crate::yt::dash::uri(&s, &c) {
+                // GStreamer fetches the streams through the relay (same route as the request that
+                // got them, the client's user agent).
+                let ua = crate::yt::clients::players().into_iter().find(|x| x.key == s.source).map(|x| x.user_agent).unwrap_or_default();
+                let mut relayed = c.clone();
+                for f in [&mut relayed.video, &mut relayed.audio].into_iter().flatten() {
+                    f.url = relay::local_url(&f.url, &ua);
+                }
+                match crate::yt::dash::uri(&s, &relayed) {
                     Ok(u) => (u, c),
                     Err(_) => (s.hls.clone().unwrap_or_default(), c),
                 }
@@ -470,6 +483,7 @@ impl Player {
         let caption_tracks = s.captions.clone();
         self.streams.replace(Some(s));
         self.progress_at.set(now_ms());
+        self.started_at.set(now_ms());
         self.engine().load(LoadRequest { url: uri, start_ms: if live { 0 } else { start_ms }, paused: false });
         let sp = self.speed.get();
         if (sp - 1.0).abs() > 0.01 && !live {
@@ -921,6 +935,19 @@ impl Player {
             self.kicked_at.set(now);
             diag::log("watchdog", &format!("reason=paused-while-ready action=play pos={}s {}", st.position_ms / 1000, e.diag_stats()));
             e.play();
+            return;
+        }
+        // A DASH start that never got going (playbin3 now and then never finishes prerolling on
+        // the phone; a fresh pipeline then starts at once): no length known after 7 s.
+        let never_started = waiting && !self.is_live() && st.duration_ms <= 0 && self.started_at.get() > 0 && now - self.started_at.get() > START_MS;
+        if active && never_started && self.recoveries.get() < 4 {
+            self.recoveries.set(self.recoveries.get() + 1);
+            diag::log("watchdog", &format!("reason=never-started action=restart try={} {}", self.recoveries.get(), e.diag_stats()));
+            self.replace_engine();
+            let pos = st.position_ms;
+            if let Some(s) = self.streams.borrow().clone() {
+                self.start(s, pos, self.load_gen.get());
+            }
             return;
         }
         let stalled = active && (stuck > STUCK_MS || (waiting && idle > STALL_MS));

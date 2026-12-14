@@ -75,6 +75,8 @@ pub struct Engine {
     /// DASH or HLS (no waiting on buffering messages).
     adaptive: Cell<bool>,
     seek_tries: Cell<u32>,
+    vol: Cell<i32>,
+    user_muted: Cell<bool>,
     /// Muted while the start position is sought (DASH/HLS start playing first).
     start_muted: Cell<bool>,
     buffering_pct: Cell<i32>,
@@ -87,6 +89,11 @@ pub struct Engine {
     load_gen: Cell<u64>,
     /// When the job the engine's thread is busy with started (monotonic ms; 0 = idle).
     job_since: Arc<AtomicI64>,
+    /// Position and length (ms, -1 = unknown), queried on a thread of their own: a query from
+    /// the main loop can wait on a streaming thread that itself waits for the main loop (GTK's
+    /// video sink while playbin3 plugs decoders in), which froze the whole window in testing.
+    polled: Arc<(AtomicI64, AtomicI64)>,
+    polling: Arc<std::sync::atomic::AtomicBool>,
     /// For the diagnostics log: the decoders and converters playbin plugged in.
     elements: Arc<std::sync::Mutex<Vec<String>>>,
     /// Frames the sink reported late (QoS) since the load.
@@ -180,6 +187,8 @@ impl Engine {
             is_live: Cell::new(false),
             adaptive: Cell::new(false),
             seek_tries: Cell::new(0),
+            vol: Cell::new(100),
+            user_muted: Cell::new(false),
             start_muted: Cell::new(false),
             buffering_pct: Cell::new(100),
             _bus: RefCell::new(None),
@@ -187,6 +196,8 @@ impl Engine {
             starts: stx,
             load_gen: Cell::new(0),
             job_since,
+            polled: Arc::new((AtomicI64::new(-1), AtomicI64::new(-1))),
+            polling: Arc::new(std::sync::atomic::AtomicBool::new(true)),
             elements: Arc::new(std::sync::Mutex::new(vec![])),
             qos_dropped: Cell::new(0),
             buffering_since: Cell::new(0),
@@ -207,7 +218,14 @@ impl Engine {
                         Ok(_) => e.is_live.set(false),
                         Err(_) => e.state.borrow_mut().error = Some(crate::i18n::t("This video can't be played on this phone").into()),
                     }
+                    let _ = st.done.send(());
+                    // DASH/HLS only finish prerolling once asked to play (see update_target), and
+                    // their buffering messages are ignored: ask now.
+                    if e.adaptive.get() {
+                        e.update_target();
+                    }
                     e.changed();
+                    continue;
                 }
                 let _ = st.done.send(());
             }
@@ -228,6 +246,18 @@ impl Engine {
                             l.push(name.clone());
                         }
                     }
+                }
+            });
+        }
+        {
+            let (pb, polled, polling) = (e.playbin.clone(), e.polled.clone(), e.polling.clone());
+            let _ = std::thread::Builder::new().name("tubectrl-position".into()).spawn(move || {
+                while polling.load(Ordering::SeqCst) {
+                    let p = pb.query_position::<gst::ClockTime>().map(|p| p.mseconds() as i64).unwrap_or(-1);
+                    let d = pb.query_duration::<gst::ClockTime>().map(|d| d.mseconds() as i64).unwrap_or(-1);
+                    polled.0.store(p, Ordering::SeqCst);
+                    polled.1.store(d, Ordering::SeqCst);
+                    std::thread::sleep(std::time::Duration::from_millis(200));
                 }
             });
         }
@@ -328,11 +358,12 @@ impl Engine {
 
     pub fn state(&self) -> EngineState {
         let mut s = self.state.borrow().clone();
-        if let Some(p) = self.playbin.query_position::<gst::ClockTime>() {
-            s.position_ms = p.mseconds() as i64;
+        let (p, d) = (self.polled.0.load(Ordering::SeqCst), self.polled.1.load(Ordering::SeqCst));
+        if p >= 0 {
+            s.position_ms = p;
         }
-        if let Some(d) = self.playbin.query_duration::<gst::ClockTime>() {
-            s.duration_ms = d.mseconds() as i64;
+        if d >= 0 {
+            s.duration_ms = d;
         }
         if let Some(p) = self.pending_seek.get().or(self.seeking_to.get()) {
             s.position_ms = p;
@@ -346,6 +377,8 @@ impl Engine {
         let generation = self.load_gen.get() + 1;
         self.load_gen.set(generation);
         self.seeking_to.set(None);
+        self.polled.0.store(-1, Ordering::SeqCst);
+        self.polled.1.store(-1, Ordering::SeqCst);
         let uri = req.url.clone();
         self.adaptive.set(uri.ends_with(".mpd") || uri.contains(".m3u8") || uri.contains("/manifest/"));
         self.pending_seek.set(if req.start_ms > 0 { Some(req.start_ms) } else { None });
@@ -356,7 +389,7 @@ impl Engine {
         let adaptive = self.adaptive.get();
         self.set_show_preroll(req.start_ms <= 0 || adaptive);
         if adaptive && req.start_ms > 0 && !self.start_muted.replace(true) {
-            self.playbin.set_property("mute", true);
+            self.apply_mute();
         }
         {
             let mut s = self.state.borrow_mut();
@@ -401,7 +434,7 @@ impl Engine {
         super::diag::log("seek-retry", &format!("to={}s try={tries}", ms / 1000));
         if tries > 3 {
             if self.start_muted.replace(false) {
-                self.playbin.set_property("mute", false);
+                self.apply_mute();
             }
             self.seeking_to.set(None);
             self.seek_since.set(0);
@@ -440,7 +473,7 @@ impl Engine {
                 self.seeking_to.set(None);
                 self.seek_tries.set(0);
                 if self.pending_seek.get().is_none() && self.start_muted.replace(false) {
-                    self.playbin.set_property("mute", false);
+                    self.apply_mute();
                 }
                 if self.pending_seek.get().is_none() {
                     self.set_show_preroll(true);
@@ -587,7 +620,9 @@ impl Engine {
 
     pub fn set_speed(&self, speed: f64) {
         self.state.borrow_mut().speed = speed;
-        if let Some(p) = self.playbin.query_position::<gst::ClockTime>() {
+        let pos = self.polled.0.load(Ordering::SeqCst);
+        if pos >= 0 {
+            let p = gst::ClockTime::from_mseconds(pos as u64);
             self.run(move |pb| {
                 let _ = pb.seek(speed, gst::SeekFlags::FLUSH | gst::SeekFlags::ACCURATE, gst::SeekType::Set, p, gst::SeekType::None, gst::ClockTime::NONE);
             });
@@ -596,23 +631,33 @@ impl Engine {
     }
 
     /// 0..=100.
+    // Volume and mute are kept here and set on the engine's thread: playbin3's audio sink
+    // properties can wait on a streaming thread that is busy plugging things in, and the main
+    // loop must never wait on that.
     pub fn volume(&self) -> i32 {
-        let v: f64 = self.playbin.property("volume");
-        (v.clamp(0.0, 1.0) * 100.0).round() as i32
+        self.vol.get()
     }
     pub fn set_volume(&self, v: i32) {
-        self.playbin.set_property("volume", (v.clamp(0, 100) as f64) / 100.0);
+        let v = v.clamp(0, 100);
+        self.vol.set(v);
+        self.run(move |pb| pb.set_property("volume", v as f64 / 100.0));
     }
     pub fn muted(&self) -> bool {
-        self.playbin.property("mute")
+        self.user_muted.get()
     }
     pub fn set_muted(&self, m: bool) {
-        self.playbin.set_property("mute", m);
+        self.user_muted.set(m);
+        self.apply_mute();
+    }
+    fn apply_mute(&self) {
+        let m = self.user_muted.get() || self.start_muted.get();
+        self.run(move |pb| pb.set_property("mute", m));
     }
 
     /// Stops for good: the engine's thread shuts the pipeline down once it's done with what was
     /// asked before, so a decoder that takes its time to stop never holds up the window.
     pub fn release(&self) {
+        self.polling.store(false, Ordering::SeqCst);
         self._bus.replace(None);
         self.on_change.replace(None);
         self.jobs.replace(None);
