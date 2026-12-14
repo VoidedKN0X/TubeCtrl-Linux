@@ -22,3 +22,5 @@ watch page to the end, prints how far and which gestures could take a swipe), `T
 (description sheet), `TUBECTRL_TEST_FRAMES=<s>` (scrolls the tab's list for 4 s and prints frame
 times), `TUBECTRL_TEST_WEBLINKS=on|off`, `TUBECTRL_TEST_PROFILES=1` (lists the browsers and cookie
 stores sign-in would read, without reading them), `TUBECTRL_BROWSER_DIRS`, `TUBECTRL_TEST_NO_BROWSER=1`; `CTRL_BLUR=0` (no blur), `CTRL_BLUR_RADIUS`.
+
+Blur (blurbar.rs, shared by every Ctrl app) in test builds: `TUBECTRL_TEST_FRAMES=<s>[,<s>]` scrolls the biggest list under the floating bar and prints frame times; `CTRL_BLUR=0` (no blur), `CTRL_BLUR_RADIUS=<dp>`, `CTRL_BLUR_DOWNSCALE=<n>`.
