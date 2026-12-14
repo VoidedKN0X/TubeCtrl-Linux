@@ -335,7 +335,9 @@ pub fn open_one(win: &Window, id: &str) {
         Some(i) => list.split_off(i),
         None => vec![Video { id: id.to_string(), short: true, ..Default::default() }],
     };
-    // Put them in front of what's there: start over with them.
+    // Put them in front of what's there: start over with them. Removing pages moves the carousel
+    // (page-changed): not "visible" meanwhile, so that doesn't start the old Shorts.
+    me.visible.set(false);
     while me.carousel.n_pages() > 0 {
         let c = me.carousel.nth_page(0);
         me.carousel.remove(&c);

@@ -205,7 +205,9 @@ impl Window {
     /// Shows a main tab ("home", "shorts", "subscriptions", "library"), closing pushed screens.
     pub fn select_tab(&self, name: &str) {
         self.0.nav.pop_to_tag("home");
-        if let Some(s) = self.0.tabs.borrow().as_ref() {
+        // Not borrowed while switching: the tab's notify handlers run at once.
+        let tabs = self.0.tabs.borrow().clone();
+        if let Some(s) = tabs {
             s.set_visible_child_name(name);
         }
     }

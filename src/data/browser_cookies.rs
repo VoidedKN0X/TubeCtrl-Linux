@@ -405,6 +405,9 @@ mod tests {
         d
     }
 
+    /// The tests that check for leftover copies run one at a time (they share the process id).
+    static SERIAL: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
     fn no_leftovers() {
         let n = std::fs::read_dir(gtk::glib::user_runtime_dir()).map(|d| d.flatten().filter(|e| e.file_name().to_string_lossy().starts_with(&format!("tubectrl-cookies-{}-", std::process::id()))).count()).unwrap_or(0);
         assert_eq!(n, 0, "temporary copies left");
@@ -414,6 +417,7 @@ mod tests {
     /// cookies only in the log (as while the browser runs).
     #[test]
     fn firefox_session_from_wal() {
+        let _serial = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
         let base = test_dir("firefox");
         let prof = base.join("abcd1234.default-default");
         std::fs::create_dir_all(&prof).unwrap();
@@ -480,6 +484,7 @@ mod tests {
     /// host's SHA-256 in front), the v11 key from the "Safe Storage" password.
     #[test]
     fn chromium_session() {
+        let _serial = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
         use sha2::Digest;
         let base = test_dir("chromium");
         std::fs::create_dir_all(base.join("Default")).unwrap();
