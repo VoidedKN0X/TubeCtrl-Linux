@@ -489,10 +489,13 @@ pub fn install_hswipe(win: &impl IsA<gtk::Widget>) {
                 }
                 cur = c.parent();
             }
-            if s.rail.is_none() {
+            s.last = (0.0, glib::monotonic_time());
+            let deny = s.rail.is_none();
+            // set_state can emit drag-end at once: never hold the borrow across it
+            drop(s);
+            if deny {
                 g.set_state(gtk::EventSequenceState::Denied);
             }
-            s.last = (0.0, glib::monotonic_time());
         });
     }
     {
@@ -506,9 +509,12 @@ pub fn install_hswipe(win: &impl IsA<gtk::Widget>) {
                 }
                 if dx.abs() > dy.abs() * 1.2 {
                     s.decided = true;
+                    drop(s);
                     g.set_state(gtk::EventSequenceState::Claimed);
+                    s = st.borrow_mut();
                 } else {
                     s.rail = None;
+                    drop(s);
                     g.set_state(gtk::EventSequenceState::Denied);
                     return;
                 }
@@ -522,7 +528,7 @@ pub fn install_hswipe(win: &impl IsA<gtk::Widget>) {
         });
     }
     g.connect_drag_end(move |_, _, _| {
-        let mut s = st.borrow_mut();
+        let Ok(mut s) = st.try_borrow_mut() else { return };
         let (Some(sw), true) = (s.rail.take(), s.decided) else { return };
         // A flick keeps going a little, slowing down.
         let a = sw.hadjustment();
