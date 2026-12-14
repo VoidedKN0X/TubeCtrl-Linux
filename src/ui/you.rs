@@ -1,0 +1,119 @@
+// SPDX-License-Identifier: GPL-3.0-only
+//! You: there's no account, so this is about you on this phone: what you watched, how much
+//! SponsorBlock saved you, your lists, settings and About.
+
+use adw::prelude::*;
+
+use crate::data::library;
+use crate::i18n::{f, p, t};
+use crate::ui::widgets::{self, Group};
+use crate::ui::window::Window;
+
+const SPONSOR_URL: &str = "https://github.com/sponsors/VoidedKN0X";
+const REPO_URL: &str = "https://github.com/VoidedKN0X/TubeCtrl-Linux";
+const ISSUES_URL: &str = "https://github.com/VoidedKN0X/TubeCtrl-Linux/issues";
+const LICENCE_URL: &str = "https://www.gnu.org/licenses/gpl-3.0.html";
+
+fn stat(value: &str, label: &str) -> gtk::Box {
+    let b = gtk::Box::new(gtk::Orientation::Vertical, 2);
+    b.set_hexpand(true);
+    b.append(&gtk::Label::builder().label(value).xalign(0.0).css_classes(["stat-value", "numeric"]).build());
+    b.append(&gtk::Label::builder().label(label).xalign(0.0).wrap(true).css_classes(["dim-label", "caption"]).build());
+    b
+}
+
+fn minutes(ms: i64) -> String {
+    let m = ms / 60_000;
+    if m >= 120 { f("{a0} h", &[("a0", &(m / 60))]) } else { f("{a0} min", &[("a0", &m)]) }
+}
+
+pub fn open(win: &Window) {
+    let body = widgets::column();
+    let lib = library::get();
+    // Your YouTube account (optional).
+    let g = Group::new(Some(t("YouTube account")));
+    match crate::data::account::current() {
+        Some(a) => {
+            let name = if a.name.is_empty() { t("Signed in").to_string() } else { a.name.clone() };
+            let how = if a.kind == "oauth" { t("Signed in with a code") } else { t("Signed in with Google") };
+            let sub = if a.handle.is_empty() { how.to_string() } else { format!("{} · {how}", a.handle) };
+            let r = widgets::row(&name, Some(&sub), None);
+            r.add_prefix(&crate::ui::images::avatar(a.avatar.as_deref(), &name, 40));
+            g.add(&r);
+            let w = win.clone();
+            g.add(&widgets::button_row(t("Sign out"), None, Some("system-log-out-symbolic"), move || crate::ui::signin::sign_out(&w)));
+        }
+        None => {
+            let w = win.clone();
+            g.add(&widgets::nav_row(t("Sign in with Google"), Some(t("Optional: your subscriptions, history, playlists and recommendations from your account")), Some("avatar-default-symbolic"), move || crate::ui::signin::open(&w)));
+        }
+    }
+    body.append(&g.root);
+    // The hero: how much SponsorBlock saved.
+    let hero = gtk::Box::new(gtk::Orientation::Vertical, 6);
+    hero.add_css_class("hero");
+    hero.set_margin_start(20);
+    hero.set_margin_end(20);
+    hero.set_margin_top(6);
+    hero.append(&gtk::Label::builder().label(t("Time SponsorBlock saved you")).xalign(0.0).css_classes(["hero-label"]).build());
+    hero.append(&gtk::Label::builder().label(minutes(lib.stats.sb_saved_ms)).xalign(0.0).css_classes(["big-number", "numeric"]).build());
+    hero.append(&gtk::Label::builder().label(p("{n} segment skipped", "{n} segments skipped", lib.stats.sb_skips as i64, &[])).xalign(0.0).css_classes(["hero-sub"]).build());
+    body.append(&hero);
+    let stats = gtk::Box::new(gtk::Orientation::Horizontal, 12);
+    stats.add_css_class("ctrl-card");
+    stats.set_margin_start(20);
+    stats.set_margin_end(20);
+    stats.set_margin_top(14);
+    stats.append(&stat(&lib.history.len().to_string(), t("Videos watched")));
+    stats.append(&stat(&lib.subscriptions.len().to_string(), t("Subscriptions")));
+    stats.append(&stat(&lib.playlists.len().to_string(), t("Playlists")));
+    body.append(&stats);
+
+    let g = Group::new(Some(t("Your stuff"))).with_footer(t("Everything here stays on this phone. TubeCtrl has no account and sends nothing about you anywhere."));
+    let w = win.clone();
+    g.add(&widgets::nav_row(t("History"), None, Some("document-open-recent-symbolic"), move || crate::ui::library::open_history(&w)));
+    let w = win.clone();
+    g.add(&widgets::nav_row(t("Watch later"), Some(&p("{n} video", "{n} videos", lib.watch_later.len() as i64, &[])), Some("preferences-system-time-symbolic"), move || crate::ui::library::open_watch_later(&w)));
+    let w = win.clone();
+    g.add(&widgets::nav_row(t("Downloads"), None, Some("folder-download-symbolic"), move || crate::ui::downloads::open(&w)));
+    let w = win.clone();
+    g.add(&widgets::nav_row(t("Subscriptions"), None, Some("tube-subscriptions-symbolic"), move || crate::ui::subs::manage(&w)));
+    body.append(&g.root);
+
+    let g = Group::new(None);
+    let w = win.clone();
+    g.add(&widgets::nav_row(t("Settings"), None, Some("emblem-system-symbolic"), move || crate::ui::settings::open(&w)));
+    let w = win.clone();
+    g.add(&widgets::nav_row(t("SponsorBlock"), None, Some("tube-sponsorblock-symbolic"), move || crate::ui::sb_settings::open(&w)));
+    body.append(&g.root);
+
+    let g = Group::new(Some(t("About")));
+    for (title, sub, icon, url) in [
+        (t("Report a bug"), t("Found a problem or have an idea? Open an issue on GitHub"), "dialog-warning-symbolic", ISSUES_URL),
+        (t("Source code"), "github.com/VoidedKN0X/TubeCtrl-Linux", "text-x-generic-symbolic", REPO_URL),
+        (t("Licence"), t("GNU General Public License v3.0"), "text-editor-symbolic", LICENCE_URL),
+    ] {
+        let w = win.clone();
+        g.add(&widgets::nav_row(title, Some(sub), Some(icon), move || widgets::open_url(&w, url)));
+    }
+    g.add(&widgets::row(t("Not affiliated with YouTube or Google"), Some(t("TubeCtrl uses YouTube's public web interface like NewPipe does. SponsorBlock, Return YouTube Dislike and DeArrow are community projects.")), Some("dialog-information-symbolic")));
+    body.append(&g.root);
+
+    let w = win.clone();
+    let support = widgets::cta(t("Support TubeCtrl"), Some("emblem-favorite-symbolic"), move |_| widgets::open_url(&w, SPONSOR_URL));
+    support.set_margin_start(20);
+    support.set_margin_end(20);
+    support.set_margin_top(16);
+    body.append(&support);
+    let sub = widgets::text(t("TubeCtrl is free and open source. Sponsor development on GitHub"), &["dim-label", "caption"]);
+    sub.set_justify(gtk::Justification::Center);
+    sub.set_xalign(0.5);
+    sub.set_margin_top(8);
+    body.append(&sub);
+    for s in [f("TubeCtrl {a0} · VKNXWorks", &[("a0", &env!("CARGO_PKG_VERSION"))]).to_uppercase(), "AD-FREE · ACCOUNT-FREE · TELEMETRY-FREE · AARCH64".to_string()] {
+        body.append(&gtk::Label::builder().label(s).css_classes(["ctrl-label"]).margin_top(10).build());
+    }
+    let (page, _) = widgets::page(t("You"), &widgets::scroll(&body));
+    page.set_tag(Some("you"));
+    win.push(&page);
+}

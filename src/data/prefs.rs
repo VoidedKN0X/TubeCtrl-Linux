@@ -1,0 +1,219 @@
+// SPDX-License-Identifier: GPL-3.0-only
+//! The app's settings: a JSON file in ~/.config/tubectrl. Nothing secret is in here.
+
+use std::cell::RefCell;
+use std::collections::BTreeMap;
+use std::path::PathBuf;
+
+use serde::{Deserialize, Serialize};
+
+/// Picture heights offered (0 = automatic).
+pub const QUALITIES: [u32; 9] = [0, 144, 240, 360, 480, 720, 1080, 1440, 2160];
+pub const SPEEDS: [f64; 10] = [0.25, 0.5, 0.75, 1.0, 1.25, 1.5, 1.75, 2.0, 2.5, 3.0];
+pub const CAPTION_SIZES: [u32; 5] = [75, 100, 125, 150, 200];
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct Prefs {
+    /// "system", "light", "dark" or "black".
+    pub theme: String,
+    /// The tones come from the phone's accent colour instead of TubeCtrl's red.
+    pub wallpaper_colour: bool,
+    /// Solid panels instead of glass.
+    pub reduce_transparency: bool,
+    /// App lock: "IMMEDIATELY", "MINUTE_1", "MINUTES_5", "MINUTES_15", "HOUR_1" or "RESTART".
+    pub lock_timeout: String,
+
+    // Playback
+    /// Highest picture on Wi-Fi and on mobile data (0 = automatic: 1080 / 480).
+    pub quality_wifi: u32,
+    pub quality_mobile: u32,
+    /// "h264" (hardware decoding, up to 1080p), "av1" (software, up to 4K) or "any".
+    pub codec: String,
+    pub default_speed: f64,
+    /// Keep playing with the window closed or the screen off.
+    pub background_play: bool,
+    /// Start new videos as sound only.
+    pub audio_only: bool,
+    pub autoplay_next: bool,
+    pub resume: bool,
+    pub seek_step_seconds: u32,
+    pub gestures: bool,
+    /// "" = off, "auto" = your language when there is one, else a language code.
+    pub captions: String,
+    pub caption_size: u32,
+    /// Auto-generated captions count too.
+    pub captions_auto: bool,
+    pub hw_decoding: bool,
+    /// "auto" or one client to try first (yt/clients.rs).
+    pub player_client: String,
+    /// A Piped or Invidious instance asked when YouTube itself fails ("" = none).
+    pub fallback_instance: String,
+
+    // SponsorBlock, RYD, DeArrow
+    pub sb_enabled: bool,
+    /// Category → "auto", "auto_once", "manual", "show" or "off".
+    pub sb_actions: BTreeMap<String, String>,
+    pub sb_server: String,
+    /// Segments shorter than this (ms) are left alone.
+    pub sb_min_ms: u32,
+    /// Show "Skipped sponsor  Undo" after an automatic skip.
+    pub sb_notice: bool,
+    /// Tell SponsorBlock a segment was skipped (anonymous view counter).
+    pub sb_count_skips: bool,
+    /// Colour segments on the seek bar.
+    pub sb_markers: bool,
+    pub ryd_enabled: bool,
+    pub dearrow_titles: bool,
+    pub dearrow_thumbnails: bool,
+
+    // Content
+    /// Shorts in Home, Subscriptions and channel lists.
+    pub show_shorts_in_feeds: bool,
+    /// Home's shelves from YouTube's topic channels (Music, Gaming, News, Sports, Live).
+    pub home_explore: bool,
+    /// Related videos of what you watched last, on Home.
+    pub home_related: bool,
+    pub history_enabled: bool,
+    pub search_history: bool,
+    pub download_quality: u32,
+    /// Downloads only on Wi-Fi.
+    pub download_wifi_only: bool,
+    /// The browser that had web links before TubeCtrl took them (desktop entry id).
+    pub browser_id: String,
+}
+
+impl Default for Prefs {
+    fn default() -> Self {
+        Self {
+            theme: "system".into(),
+            wallpaper_colour: true,
+            reduce_transparency: false,
+            lock_timeout: "IMMEDIATELY".into(),
+            quality_wifi: 0,
+            quality_mobile: 0,
+            codec: "h264".into(),
+            default_speed: 1.0,
+            background_play: true,
+            audio_only: false,
+            autoplay_next: true,
+            resume: true,
+            seek_step_seconds: 10,
+            gestures: true,
+            captions: String::new(),
+            caption_size: 100,
+            captions_auto: false,
+            hw_decoding: true,
+            player_client: "auto".into(),
+            fallback_instance: String::new(),
+            sb_enabled: true,
+            sb_actions: BTreeMap::new(),
+            sb_server: String::new(),
+            sb_min_ms: 0,
+            sb_notice: true,
+            sb_count_skips: false,
+            sb_markers: true,
+            ryd_enabled: true,
+            dearrow_titles: false,
+            dearrow_thumbnails: false,
+            show_shorts_in_feeds: true,
+            home_explore: true,
+            home_related: true,
+            history_enabled: true,
+            search_history: true,
+            download_quality: 720,
+            download_wifi_only: false,
+            browser_id: String::new(),
+        }
+    }
+}
+
+impl Prefs {
+    /// Seconds away before the app lock asks again; None = only after a restart.
+    pub fn lock_timeout_secs(&self) -> Option<i64> {
+        match self.lock_timeout.as_str() {
+            "MINUTE_1" => Some(60),
+            "MINUTES_5" => Some(300),
+            "MINUTES_15" => Some(900),
+            "HOUR_1" => Some(3600),
+            "RESTART" => None,
+            _ => Some(0),
+        }
+    }
+
+    /// What SponsorBlock does with `cat` (the setting, or the default).
+    pub fn sb_action(&self, cat: &str) -> String {
+        self.sb_actions.get(cat).cloned().unwrap_or_else(|| crate::ext::sponsorblock::default_action(cat).to_string())
+    }
+
+    /// The highest picture to pick now (on mobile data its own limit).
+    pub fn max_height(&self, metered: bool) -> u32 {
+        let q = if metered { self.quality_mobile } else { self.quality_wifi };
+        match (q, metered) {
+            (0, true) => 480,
+            (0, false) => 1080,
+            (q, _) => q,
+        }
+    }
+}
+
+pub fn dir() -> PathBuf {
+    gtk::glib::user_config_dir().join("tubectrl")
+}
+
+fn path() -> PathBuf {
+    dir().join("settings.json")
+}
+
+thread_local! {
+    static CACHE: RefCell<Option<Prefs>> = const { RefCell::new(None) };
+    static WATCHERS: RefCell<Vec<(gtk::glib::WeakRef<gtk::Widget>, std::rc::Rc<dyn Fn(&Prefs)>)>> = const { RefCell::new(Vec::new()) };
+}
+
+/// The settings. (Each thread keeps its own cached copy; the main thread's is the one that changes.)
+pub fn load() -> Prefs {
+    if let Some(p) = CACHE.try_with(|c| c.borrow().clone()).ok().flatten() {
+        return p;
+    }
+    let p = read_fresh();
+    let _ = CACHE.try_with(|c| c.replace(Some(p.clone())));
+    p
+}
+
+/// Reads the file again, without the cache (from Tokio threads).
+pub fn read_fresh() -> Prefs {
+    std::fs::read(path()).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default()
+}
+
+pub fn save(p: &Prefs) {
+    let path = path();
+    if let Some(d) = path.parent() {
+        let _ = std::fs::create_dir_all(d);
+    }
+    if let Ok(j) = serde_json::to_vec_pretty(p) {
+        let tmp = path.with_extension("json.tmp");
+        if std::fs::write(&tmp, j).is_ok() {
+            let _ = std::fs::rename(&tmp, &path);
+        }
+    }
+    let _ = CACHE.try_with(|c| c.replace(Some(p.clone())));
+    let list: Vec<_> = WATCHERS
+        .try_with(|w| {
+            let mut w = w.borrow_mut();
+            w.retain(|(r, _)| r.upgrade().is_some());
+            w.iter().map(|(_, f)| f.clone()).collect()
+        })
+        .unwrap_or_default();
+    for f in list {
+        f(p);
+    }
+}
+
+/// Changes the settings with `f` and saves them.
+pub fn update(f: impl FnOnce(&mut Prefs)) -> Prefs {
+    let mut p = load();
+    f(&mut p);
+    save(&p);
+    p
+}
+

@@ -1,0 +1,156 @@
+// SPDX-License-Identifier: GPL-3.0-only
+//! Home, Shorts, Subscriptions and Library on the floating tab bar, the mini player above it, and
+//! the top bar with search and your profile (You).
+
+use adw::prelude::*;
+
+use crate::i18n::t;
+use crate::ui::window::Window;
+
+/// Your profile (a plain picture: there's no account), top right on every main screen; opens You.
+pub fn avatar_button(win: &Window) -> gtk::Widget {
+    let b = gtk::Button::builder().icon_name("avatar-default-symbolic").tooltip_text(t("You")).css_classes(["square-button", "avatar-button"]).valign(gtk::Align::Center).build();
+    let w = win.clone();
+    b.connect_clicked(move |_| crate::ui::you::open(&w));
+    b.upcast()
+}
+
+/// A header with the TubeCtrl wordmark, search and You.
+pub fn top_bar(win: &Window) -> adw::HeaderBar {
+    let h = adw::HeaderBar::builder().css_classes(["tab-top"]).build();
+    h.set_show_title(false);
+    let mark = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+    mark.set_margin_start(4);
+    mark.append(&gtk::Image::builder().icon_name("tube-logo-symbolic").pixel_size(22).css_classes(["wordmark-logo"]).build());
+    mark.append(&gtk::Label::builder().label("TubeCtrl").css_classes(["ctrl-wordmark"]).build());
+    h.pack_start(&mark);
+    h.pack_end(&avatar_button(win));
+    let search = gtk::Button::builder().icon_name("system-search-symbolic").tooltip_text(t("Search")).css_classes(["square-button"]).valign(gtk::Align::Center).build();
+    let w = win.clone();
+    search.connect_clicked(move |_| crate::ui::search::open(&w, None));
+    h.pack_end(&search);
+    h
+}
+
+/// The floating tab bar (CtrlBottomBar): a pill only as wide as its tabs, centred, in the see-through
+/// bar tone with a thin edge and a soft shadow. The selected tab is a soft pill of a deeper accent tone
+/// with its icon and name; the others show just their icon. A light tick on change.
+fn tab_bar(stack: &adw::ViewStack, tabs: &[(&'static str, &'static str, &'static str)]) -> gtk::Box {
+    let bar = gtk::Box::new(gtk::Orientation::Horizontal, 2);
+    bar.add_css_class("ctrl-tabbar");
+    bar.set_halign(gtk::Align::Center);
+    let mut parts: Vec<(&'static str, gtk::Button, gtk::Label)> = vec![];
+    for (name, title, icon_name) in tabs {
+        let img = gtk::Image::builder().icon_name(*icon_name).pixel_size(20).build();
+        let label = gtk::Label::builder().label(*title).css_classes(["ctrl-tab-label"]).build();
+        let inner = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+        inner.set_halign(gtk::Align::Center);
+        inner.append(&img);
+        inner.append(&label);
+        let b = gtk::Button::builder().child(&inner).css_classes(["ctrl-tab"]).tooltip_text(*title).build();
+        b.update_property(&[gtk::accessible::Property::Label(title)]);
+        let (st, n) = (stack.clone(), *name);
+        b.connect_clicked(move |_| {
+            if st.visible_child_name().as_deref() != Some(n) {
+                crate::ui::widgets::haptic("button-pressed");
+            }
+            st.set_visible_child_name(n);
+        });
+        bar.append(&b);
+        parts.push((name, b, label));
+    }
+    let update = move |st: &adw::ViewStack| {
+        let cur = st.visible_child_name();
+        for (name, b, label) in &parts {
+            let sel = cur.as_deref() == Some(*name);
+            if sel {
+                b.add_css_class("selected");
+            } else {
+                b.remove_css_class("selected");
+            }
+            label.set_visible(sel);
+            b.set_has_tooltip(!sel);
+        }
+    };
+    update(stack);
+    stack.connect_visible_child_name_notify(update);
+    bar
+}
+
+pub fn page(win: &Window) -> adw::NavigationPage {
+    let stack = adw::ViewStack::new();
+    let tabs: [(&'static str, &'static str, &'static str); 4] = [
+        ("home", t("Home"), "go-home-symbolic"),
+        ("shorts", t("Shorts"), "tube-shorts-symbolic"),
+        ("subscriptions", t("Subscriptions"), "tube-subscriptions-symbolic"),
+        ("library", t("Library"), "folder-videos-symbolic"),
+    ];
+    let mut headers = vec![];
+    for (name, title, icon) in tabs.iter().copied() {
+        let h = top_bar(win);
+        let content: gtk::Widget = match name {
+            "home" => crate::ui::feed::tab(win),
+            "shorts" => crate::ui::shorts::tab(win),
+            "subscriptions" => crate::ui::subs::tab(win),
+            _ => crate::ui::library::tab(win),
+        };
+        let tv = adw::ToolbarView::new();
+        // The Shorts tab is all picture: no header there.
+        if name != "shorts" {
+            tv.add_top_bar(&h);
+        }
+        tv.set_content(Some(&content));
+        stack.add_titled_with_icon(&tv, Some(name), title, icon);
+        headers.push(h);
+    }
+    let bar = tab_bar(&stack, &tabs);
+    // The mini player sits just above the tab bar (it moves to the bottom of pushed screens).
+    let bottom = gtk::Box::new(gtk::Orientation::Vertical, 10);
+    bottom.set_valign(gtk::Align::End);
+    let mini_slot = gtk::Box::new(gtk::Orientation::Vertical, 0);
+    mini_slot.add_css_class("mini-slot-home");
+    bottom.append(&mini_slot);
+    bottom.append(&bar);
+    let overlay = gtk::Overlay::new();
+    overlay.set_child(Some(&stack));
+    overlay.add_overlay(&bottom);
+    // Tablets and foldables: the tabs move to the header, the floating bar goes.
+    let wide = adw::Breakpoint::new(adw::BreakpointCondition::new_length(adw::BreakpointConditionLengthType::MinWidth, 700.0, adw::LengthUnit::Sp));
+    wide.add_setter(&bar, "visible", Some(&false.to_value()));
+    for h in &headers {
+        let top = adw::ViewSwitcher::builder().stack(&stack).policy(adw::ViewSwitcherPolicy::Wide).visible(false).build();
+        h.set_title_widget(Some(&top));
+        h.set_show_title(true);
+        wide.add_setter(&top, "visible", Some(&true.to_value()));
+    }
+    win.widget().add_breakpoint(wide);
+    win.set_tabs(Some(stack.clone()));
+    win.set_home_mini_slot(&mini_slot);
+    // The mini player moves away on the Shorts tab; Shorts pause when you leave their tab.
+    let w = win.clone();
+    stack.connect_visible_child_name_notify(move |st| {
+        w.place_mini_player();
+        crate::ui::shorts::tab_visible(st.visible_child_name().as_deref() == Some("shorts"));
+    });
+    // For checking screens on a device: TUBECTRL_TAB=shorts, TUBECTRL_PAGE=you|settings|watch/<id>|…
+    if let Ok(t) = std::env::var("TUBECTRL_TAB") {
+        stack.set_visible_child_name(&t);
+    }
+    // TUBECTRL_TEST_BACK=10: back from the page after 10 s (the mini player); TUBECTRL_TEST_CLOSE=20:
+    // closes the window after 20 s (background playback).
+    if crate::test_mode() {
+        if let Some(secs) = std::env::var("TUBECTRL_TEST_BACK").ok().and_then(|v| v.parse::<u32>().ok()) {
+            let w = win.clone();
+            gtk::glib::timeout_add_seconds_local_once(secs, move || w.pop());
+        }
+        if let Some(secs) = std::env::var("TUBECTRL_TEST_CLOSE").ok().and_then(|v| v.parse::<u32>().ok()) {
+            let w = win.clone();
+            gtk::glib::timeout_add_seconds_local_once(secs, move || w.widget().close());
+        }
+    }
+    if let Ok(p) = std::env::var("TUBECTRL_PAGE") {
+        let w = win.clone();
+        gtk::glib::timeout_add_local_once(std::time::Duration::from_millis(300), move || crate::ui::open_target(&w, &p));
+    }
+    adw::NavigationPage::builder().title("TubeCtrl").tag("home").child(&overlay).build()
+}

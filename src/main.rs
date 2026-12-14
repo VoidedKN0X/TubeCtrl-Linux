@@ -1,0 +1,162 @@
+// SPDX-License-Identifier: GPL-3.0-only
+//! TubeCtrl for Linux phones: YouTube without ads, with SponsorBlock, Return YouTube Dislike and
+//! DeArrow built in, on GTK4/libadwaita. Talks to YouTube's own InnerTube API (no sign-in) and
+//! plays the streams with GStreamer.
+
+mod data;
+mod ext;
+mod i18n;
+mod player;
+mod rt;
+mod theme;
+mod ui;
+mod yt;
+
+use std::sync::atomic::{AtomicBool, Ordering};
+
+use adw::prelude::*;
+use gtk::gio;
+
+/// Started with --background (at login, to finish downloads): no window.
+static BACKGROUND: AtomicBool = AtomicBool::new(false);
+
+/// TubeCtrl is on screen (or its window is open).
+static FOREGROUND: AtomicBool = AtomicBool::new(false);
+
+pub const APP_ID: &str = "com.vknxworks.TubeCtrl";
+
+/// TUBECTRL_TEST=1: a separate instance for testing (its own app ID, keyring items and MPRIS
+/// name; point HOME and the XDG folders at a temporary folder too). It never touches the TubeCtrl
+/// you use or its library.
+pub fn test_mode() -> bool {
+    static T: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *T.get_or_init(|| std::env::var_os("TUBECTRL_TEST").is_some())
+}
+
+/// The application ID (also the keyring items' "application" attribute).
+pub fn app_id() -> &'static str {
+    if test_mode() { "com.vknxworks.TubeCtrl.Test" } else { APP_ID }
+}
+
+pub fn set_foreground(on: bool) {
+    FOREGROUND.store(on, Ordering::SeqCst);
+}
+
+#[allow(dead_code)]
+pub fn is_foreground() -> bool {
+    FOREGROUND.load(Ordering::SeqCst)
+}
+
+/// Background playback, downloads or new-video checks keep TubeCtrl running with the window closed.
+pub fn background_busy() -> bool {
+    player::is_playing_in_background() || data::downloads::busy() || data::notifier::wanted()
+}
+
+fn main() -> gtk::glib::ExitCode {
+    tracing_subscriber::fmt()
+        .with_env_filter(tracing_subscriber::EnvFilter::try_from_env("TUBECTRL_LOG").unwrap_or_else(|_| "warn,tubectrl=info".into()))
+        .init();
+    let _ = rt::rt();
+    let _ = gst::init();
+    gio::resources_register_include!("tubectrl.gresource").expect("bundled resources");
+    let app = adw::Application::builder().application_id(app_id()).flags(gio::ApplicationFlags::HANDLES_OPEN | gio::ApplicationFlags::HANDLES_COMMAND_LINE).build();
+    app.connect_startup(|app| {
+        let p = data::prefs::load();
+        // For checking screens on a device: TUBECTRL_THEME=light|dark|black overrides the setting.
+        let theme = std::env::var("TUBECTRL_THEME").unwrap_or(p.theme.clone());
+        // Icons ship inside the binary, so the phone's icon theme needn't have them.
+        if let Some(display) = gtk::gdk::Display::default() {
+            gtk::IconTheme::for_display(&display).add_resource_path("/com/vknxworks/TubeCtrl/icons");
+        }
+        theme::init("/com/vknxworks/TubeCtrl", &theme, p.wallpaper_colour, p.reduce_transparency);
+        data::downloads::start();
+        data::notifier::start();
+        let quit = gio::SimpleAction::new("quit", None);
+        let a = app.clone();
+        quit.connect_activate(move |_, _| a.quit());
+        app.add_action(&quit);
+        // A tapped notification, desktop action or media control: "subscriptions", "downloads", …
+        let open = gio::SimpleAction::new("open", Some(gtk::glib::VariantTy::STRING));
+        let a = app.clone();
+        open.connect_activate(move |_, v| {
+            if let Some(target) = v.and_then(|v| v.str().map(str::to_owned)) {
+                activate(&a, true);
+                if let Some(w) = ui::window::Window::current() {
+                    ui::open_target(&w, &target);
+                }
+            }
+        });
+        app.add_action(&open);
+    });
+    app.connect_command_line(|app, cl| {
+        let args: Vec<String> = cl.arguments().iter().map(|a| a.to_string_lossy().to_string()).collect();
+        let background = args.iter().any(|a| a == "--background");
+        activate(app, !background && !BACKGROUND.swap(false, Ordering::SeqCst));
+        // A link (youtube.com, youtu.be, vnd.youtube:) or a page ("--page=search").
+        for a in args.iter().skip(1) {
+            if let Some(target) = a.strip_prefix("--page=") {
+                if let Some(w) = ui::window::Window::current() {
+                    ui::open_target(&w, target);
+                }
+            } else if !a.starts_with("--") {
+                if let Some(w) = ui::window::Window::current() {
+                    ui::open_link(&w, a);
+                }
+            }
+        }
+        0.into()
+    });
+    app.connect_activate(|app| activate(app, !BACKGROUND.swap(false, Ordering::SeqCst)));
+    app.connect_open(|app, files, _| {
+        // Web links that aren't YouTube's (TubeCtrl takes web links when set to) go straight on
+        // to the browser, without showing TubeCtrl.
+        let mut ours = vec![];
+        for f in files {
+            let uri = f.uri().to_string();
+            if yt::links::parse(&uri).is_none() && (uri.starts_with("http://") || uri.starts_with("https://")) {
+                data::defaults::forward_to_browser(&uri);
+            } else {
+                ours.push(uri);
+            }
+        }
+        if ours.is_empty() {
+            return;
+        }
+        activate(app, true);
+        let Some(w) = ui::window::Window::current() else { return };
+        for u in ours {
+            ui::open_link(&w, &u);
+        }
+    });
+    let mut args: Vec<String> = std::env::args().collect();
+    if let Some(i) = args.iter().position(|a| a == "--background") {
+        args.remove(i);
+        BACKGROUND.store(true, Ordering::SeqCst);
+    }
+    app.run_with_args(&args)
+}
+
+fn activate(app: &adw::Application, show: bool) {
+    if let Some(w) = ui::window::Window::current() {
+        if show {
+            w.present();
+        }
+        return;
+    }
+    let win = ui::window::Window::new(app);
+    // Stay alive while the window is hidden (background playback, downloads); quits when nothing keeps it.
+    std::mem::forget(app.hold());
+    win.start();
+    if show {
+        win.present();
+    }
+    let a = app.clone();
+    gtk::glib::timeout_add_seconds_local(20, move || {
+        let visible = ui::window::Window::current().is_some_and(|w| w.widget().is_visible());
+        if !visible && !background_busy() {
+            a.quit();
+            return gtk::glib::ControlFlow::Break;
+        }
+        gtk::glib::ControlFlow::Continue
+    });
+}

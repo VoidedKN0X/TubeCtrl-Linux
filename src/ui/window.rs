@@ -1,0 +1,189 @@
+// SPDX-License-Identifier: GPL-3.0-only
+//! The one window: a navigation stack (tabs at the bottom, pushed screens on top), toasts, the
+//! mini player, and the app lock watching when you leave and come back.
+
+use std::cell::RefCell;
+use std::rc::Rc;
+
+use adw::prelude::*;
+
+#[derive(Clone)]
+pub struct Window(Rc<Inner>);
+
+struct Inner {
+    win: adw::ApplicationWindow,
+    nav: adw::NavigationView,
+    toasts: adw::ToastOverlay,
+    overlay: gtk::Overlay,
+    tabs: RefCell<Option<adw::ViewStack>>,
+    /// Where the mini player goes on pushed screens (under them) and on the tabs (above the tab bar).
+    bottom_slot: gtk::Box,
+    home_slot: RefCell<Option<gtk::glib::WeakRef<gtk::Box>>>,
+}
+
+thread_local! {
+    static CURRENT: RefCell<Option<Window>> = const { RefCell::new(None) };
+}
+
+impl Window {
+    pub fn new(app: &adw::Application) -> Self {
+        let nav = adw::NavigationView::new();
+        let toasts = adw::ToastOverlay::new();
+        let column = gtk::Box::new(gtk::Orientation::Vertical, 0);
+        nav.set_vexpand(true);
+        column.append(&nav);
+        let bottom_slot = gtk::Box::new(gtk::Orientation::Vertical, 0);
+        bottom_slot.add_css_class("mini-slot");
+        column.append(&bottom_slot);
+        toasts.set_child(Some(&column));
+        let overlay = gtk::Overlay::new();
+        overlay.set_child(Some(&toasts));
+        let win = adw::ApplicationWindow::builder()
+            .application(app)
+            .title("TubeCtrl")
+            .default_width(400)
+            .default_height(800)
+            .width_request(360)
+            .height_request(294)
+            .content(&overlay)
+            .build();
+        // While something plays (background playback) or downloads run, closing the window keeps
+        // them going; the lock screen's media controls stay.
+        win.connect_close_request(|w| {
+            if crate::background_busy() {
+                if !crate::data::prefs::load().background_play {
+                    if let Some(p) = crate::player::active() {
+                        p.set_playing(false);
+                    }
+                }
+                w.set_visible(false);
+                crate::ui::lock::on_background();
+                gtk::glib::Propagation::Stop
+            } else {
+                if let Some(a) = w.application() {
+                    a.quit();
+                }
+                gtk::glib::Propagation::Proceed
+            }
+        });
+        win.connect_is_active_notify(|w| {
+            crate::set_foreground(w.is_active() || w.is_visible());
+            if w.is_active() {
+                crate::ui::lock::on_foreground();
+            } else {
+                crate::ui::lock::on_background();
+            }
+        });
+        win.connect_visible_notify(|w| crate::set_foreground(w.is_visible()));
+        let this = Self(Rc::new(Inner { win, nav, toasts, overlay, tabs: RefCell::new(None), bottom_slot, home_slot: RefCell::new(None) }));
+        CURRENT.with(|c| c.replace(Some(this.clone())));
+        let w = this.clone();
+        this.0.nav.connect_visible_page_notify(move |_| w.place_mini_player());
+        this
+    }
+
+    pub fn current() -> Option<Window> {
+        CURRENT.with(|c| c.borrow().clone())
+    }
+    pub fn present(&self) {
+        self.0.win.present();
+    }
+    pub fn widget(&self) -> &adw::ApplicationWindow {
+        &self.0.win
+    }
+    pub fn nav(&self) -> &adw::NavigationView {
+        &self.0.nav
+    }
+    /// The layer over everything (the easter egg plays there).
+    pub fn overlay(&self) -> &gtk::Overlay {
+        &self.0.overlay
+    }
+    pub fn push(&self, p: &adw::NavigationPage) {
+        self.0.nav.push(p);
+    }
+    pub fn pop(&self) {
+        self.0.nav.pop();
+    }
+    pub fn toast(&self, t: &str) {
+        let toast = adw::Toast::new(&gtk::glib::markup_escape_text(t));
+        toast.set_timeout(4);
+        self.0.toasts.add_toast(toast);
+    }
+    pub fn set_tabs(&self, s: Option<adw::ViewStack>) {
+        self.0.tabs.replace(s);
+    }
+    /// Shows a main tab ("home", "shorts", "subscriptions", "library"), closing pushed screens.
+    pub fn select_tab(&self, name: &str) {
+        self.0.nav.pop_to_tag("home");
+        if let Some(s) = self.0.tabs.borrow().as_ref() {
+            s.set_visible_child_name(name);
+        }
+    }
+
+    /// The home screen's place for the mini player, above the tab bar.
+    pub fn set_home_mini_slot(&self, slot: &gtk::Box) {
+        self.0.home_slot.replace(Some(slot.downgrade()));
+        self.place_mini_player();
+    }
+
+    /// Puts the mini player above the tab bar on the tabs, under pushed screens, and nowhere on the
+    /// watch page, the Shorts tab and the lock screens.
+    pub fn place_mini_player(&self) {
+        let mini = crate::player::mini::widget(self);
+        let tag = self.0.nav.visible_page().and_then(|p| p.tag()).map(|t| t.to_string()).unwrap_or_default();
+        let on_shorts = self.0.tabs.borrow().as_ref().and_then(|s| s.visible_child_name()).as_deref() == Some("shorts");
+        let target: Option<gtk::Box> = match tag.as_str() {
+            "home" if on_shorts => None,
+            "home" => self.0.home_slot.borrow().as_ref().and_then(|w| w.upgrade()),
+            "watch" | "lock" | "pin" | "blank" => None,
+            _ => Some(self.0.bottom_slot.clone()),
+        };
+        let parent = mini.parent().and_downcast::<gtk::Box>();
+        if parent.as_ref() == target.as_ref() {
+            return;
+        }
+        if let Some(p) = parent {
+            p.remove(&mini);
+        }
+        if let Some(t) = target {
+            t.append(&mini);
+        }
+    }
+
+    /// Builds the main screen, with the lock screen over it when the app lock is on and closed.
+    pub fn start(&self) {
+        if crate::data::lock::enabled() && !crate::data::lock::is_open() {
+            // Nothing of the library is shown while locked.
+            self.0.nav.replace(&[blank()]);
+            crate::ui::lock::lock_screen(self);
+            return;
+        }
+        self.show_main();
+    }
+
+    /// After the lock screen: the tabs again.
+    pub fn unlocked(&self) {
+        if self.0.nav.find_page("home").is_some() {
+            self.0.nav.pop_to_tag("home");
+        } else {
+            self.show_main();
+        }
+    }
+
+    pub fn show_main(&self) {
+        // Signed in: which channels you follow, for the Subscribe buttons.
+        if crate::data::account::signed_in() {
+            crate::rt::spawn_local(async {
+                if let Err(e) = crate::rt::run(crate::yt::me::channels()).await {
+                    tracing::warn!("account: subscriptions: {e}");
+                }
+            });
+        }
+        self.set_tabs(None);
+        self.0.nav.replace(&[crate::ui::home::page(self)]);
+    }
+}
+
+fn blank() -> adw::NavigationPage {
+    adw::NavigationPage::builder().title("TubeCtrl").tag("blank").child(&gtk::Box::new(gtk::Orientation::Vertical, 0)).build()
+}

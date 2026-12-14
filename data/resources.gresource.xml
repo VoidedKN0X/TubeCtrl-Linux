@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<gresources>
+  <gresource prefix="/com/vknxworks/TubeCtrl">
+    <file alias="style.css">style.css</file>
+    <file preprocess="xml-stripblanks" alias="icons/scalable/actions/emblem-favorite-symbolic.svg">icons/scalable/actions/emblem-favorite-symbolic.svg</file>
+    <file preprocess="xml-stripblanks" alias="icons/scalable/actions/funnel-symbolic.svg">icons/scalable/actions/funnel-symbolic.svg</file>
+    <file preprocess="xml-stripblanks" alias="icons/scalable/actions/tube-bell-off-symbolic.svg">icons/scalable/actions/tube-bell-off-symbolic.svg</file>
+    <file preprocess="xml-stripblanks" alias="icons/scalable/actions/tube-bell-symbolic.svg">icons/scalable/actions/tube-bell-symbolic.svg</file>
+    <file preprocess="xml-stripblanks" alias="icons/scalable/actions/tube-dislike-symbolic.svg">icons/scalable/actions/tube-dislike-symbolic.svg</file>
+    <file preprocess="xml-stripblanks" alias="icons/scalable/actions/tube-like-symbolic.svg">icons/scalable/actions/tube-like-symbolic.svg</file>
+    <file preprocess="xml-stripblanks" alias="icons/scalable/actions/tube-logo-symbolic.svg">icons/scalable/actions/tube-logo-symbolic.svg</file>
+    <file preprocess="xml-stripblanks" alias="icons/scalable/actions/tube-shorts-symbolic.svg">icons/scalable/actions/tube-shorts-symbolic.svg</file>
+    <file preprocess="xml-stripblanks" alias="icons/scalable/actions/tube-sponsorblock-symbolic.svg">icons/scalable/actions/tube-sponsorblock-symbolic.svg</file>
+    <file preprocess="xml-stripblanks" alias="icons/scalable/actions/tube-subscriptions-symbolic.svg">icons/scalable/actions/tube-subscriptions-symbolic.svg</file>
+  </gresource>
+</gresources>
