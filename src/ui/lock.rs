@@ -352,7 +352,7 @@ fn forgot_pin(win: &Window, p: &Rc<Pad>) {
     crate::ui::widgets::confirm(
         win,
         t("Forgot your PIN?"),
-        Some(t("The PIN can't be recovered. TubeCtrl will turn the lock off and delete your library (subscriptions, history, playlists), the download list and cached pictures on this phone. Downloaded files stay in Videos and Music. If your phone has a fingerprint, you'll confirm with it first.")),
+        Some(t("The PIN can't be recovered. TubeCtrl will turn the lock off and delete your library (subscriptions, history, playlists) and cached pictures on this phone, and sign out of YouTube. If your phone has a fingerprint, you'll confirm with it first.")),
         t("Delete and reset"),
         true,
         move || {
@@ -375,10 +375,8 @@ fn forgot_pin(win: &Window, p: &Rc<Pad>) {
 /// goes with it; then start over.
 pub fn forget_everything() {
     crate::player::stop();
-    for d in crate::data::downloads::list() {
-        crate::data::downloads::remove(&d.id, false);
-    }
     library::wipe();
+    crate::data::account::sign_out();
     lock::disable();
     crate::ui::images::clear_cache();
 }

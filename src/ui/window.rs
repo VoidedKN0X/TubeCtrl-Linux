@@ -47,7 +47,7 @@ impl Window {
             .height_request(294)
             .content(&overlay)
             .build();
-        // While something plays (background playback) or downloads run, closing the window keeps
+        // While something plays (background playback), closing the window keeps
         // them going; the lock screen's media controls stay.
         win.connect_close_request(|w| {
             if crate::background_busy() {

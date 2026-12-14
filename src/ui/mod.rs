@@ -3,7 +3,6 @@ pub mod backup;
 pub mod cards;
 pub mod channel;
 pub mod comments;
-pub mod downloads;
 pub mod egg;
 pub mod feed;
 pub mod fmt;
@@ -33,7 +32,7 @@ use window::Window;
 
 /// Opens what a desktop action, notification or TUBECTRL_PAGE points at: a tab name ("home",
 /// "shorts", "subscriptions", "library"), "search", "search/<query>", "watch/<id>",
-/// "channel/<id or @handle>", "playlist/<id>", "you", "settings", "sponsorblock", "downloads",
+/// "channel/<id or @handle>", "playlist/<id>", "you", "settings", "sponsorblock",
 /// "history", "watch-later", "import", "backup-save", "backup-restore", "app-lock",
 /// "link/<address>", "comments/<id>".
 pub fn open_target(win: &Window, target: &str) {
@@ -64,7 +63,6 @@ pub fn open_target(win: &Window, target: &str) {
         "signin-code" => signin::code(win),
         "settings" => settings::open(win),
         "sponsorblock" => sb_settings::open(win),
-        "downloads" => downloads::open(win),
         "history" => library::open_history(win),
         "watch-later" => library::open_watch_later(win),
         "import" => backup::import(win),
@@ -98,20 +96,5 @@ pub fn open_link(win: &Window, link: &str) {
             }
         }
         None => win.toast(t("That isn't a YouTube link")),
-    }
-}
-
-/// "Download finished" (a notification when TubeCtrl isn't on screen, else a toast).
-pub fn notify_download(title: &str) {
-    let Some(w) = Window::current() else { return };
-    if w.widget().is_active() {
-        w.toast(&crate::i18n::f("Downloaded: {a0}", &[("a0", &title)]));
-        return;
-    }
-    if let Some(app) = gtk::gio::Application::default() {
-        let n = gtk::gio::Notification::new(t("Download finished"));
-        n.set_body(Some(title));
-        n.set_default_action_and_target_value("app.open", Some(&"downloads".to_variant()));
-        app.send_notification(Some("download"), &n);
     }
 }

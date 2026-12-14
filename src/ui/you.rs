@@ -75,8 +75,6 @@ pub fn open(win: &Window) {
     let w = win.clone();
     g.add(&widgets::nav_row(t("Watch later"), Some(&p("{n} video", "{n} videos", lib.watch_later.len() as i64, &[])), Some("preferences-system-time-symbolic"), move || crate::ui::library::open_watch_later(&w)));
     let w = win.clone();
-    g.add(&widgets::nav_row(t("Downloads"), None, Some("folder-download-symbolic"), move || crate::ui::downloads::open(&w)));
-    let w = win.clone();
     g.add(&widgets::nav_row(t("Subscriptions"), None, Some("tube-subscriptions-symbolic"), move || crate::ui::subs::manage(&w)));
     body.append(&g.root);
 

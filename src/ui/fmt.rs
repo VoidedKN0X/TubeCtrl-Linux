@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-//! Text for videos in your language: view counts, ages, run times, clocks, sizes, card lines.
+//! Text for videos in your language: view counts, ages, run times, clocks, card lines.
 
 use crate::i18n::{f, p, t};
 use crate::yt::models::Video;
@@ -10,21 +10,6 @@ pub fn clock(ms: i64) -> String {
     let total = (ms / 1000).max(0);
     let (h, m, s) = (total / 3600, (total % 3600) / 60, total % 60);
     if h > 0 { format!("{h}:{m:02}:{s:02}") } else { format!("{m}:{s:02}") }
-}
-
-/// "1.4 GB".
-pub fn bytes(b: u64) -> String {
-    if b < 1024 {
-        return format!("{b} B");
-    }
-    let units = ["KB", "MB", "GB", "TB"];
-    let mut v = b as f64 / 1024.0;
-    let mut i = 0;
-    while v >= 1024.0 && i < units.len() - 1 {
-        v /= 1024.0;
-        i += 1;
-    }
-    format!("{v:.1} {}", units[i])
 }
 
 /// 1234 → "1.2K", 1700000 → "1.7M" (the decimal sign of your language).

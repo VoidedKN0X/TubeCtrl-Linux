@@ -76,9 +76,6 @@ pub struct Prefs {
     pub home_related: bool,
     pub history_enabled: bool,
     pub search_history: bool,
-    pub download_quality: u32,
-    /// Downloads only on Wi-Fi.
-    pub download_wifi_only: bool,
     /// The browser that had web links before TubeCtrl took them (desktop entry id).
     pub browser_id: String,
 }
@@ -121,8 +118,6 @@ impl Default for Prefs {
             home_related: true,
             history_enabled: true,
             search_history: true,
-            download_quality: 720,
-            download_wifi_only: false,
             browser_id: String::new(),
         }
     }

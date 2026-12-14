@@ -385,15 +385,6 @@ impl<T: Send + 'static> Loader<T> {
 
 // ---------------------------------------------------------------- small pieces
 
-/// A 6px progress bar; `kind` "" (light), "accent", "error" or "warning".
-pub fn progress(fraction: f64, kind: &str) -> gtk::ProgressBar {
-    let p = gtk::ProgressBar::builder().fraction(fraction.clamp(0.0, 1.0)).css_classes(["ctrl-progress"]).valign(gtk::Align::Center).build();
-    if !kind.is_empty() {
-        p.add_css_class(kind);
-    }
-    p
-}
-
 /// A wrapped body text label.
 pub fn text(s: &str, css: &[&str]) -> gtk::Label {
     let l = gtk::Label::builder().label(s).wrap(true).wrap_mode(gtk::pango::WrapMode::WordChar).xalign(0.0).build();

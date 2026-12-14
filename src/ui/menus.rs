@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 //! The ⋮ menu of a video (and the long press): play next, queue, sound only, Watch later, add
-//! to a playlist, download, share, open on YouTube, the channel, and removing it from where it is.
-
-use std::rc::Rc;
+//! to a playlist, share, open on YouTube, the channel, and removing it from where it is.
 
 use adw::prelude::*;
 
@@ -71,10 +69,6 @@ pub fn video(win: &Window, v: &Video, ctx: &Ctx) {
     ));
     let (w, vv) = (win.clone(), v.clone());
     a.push(("list-add-symbolic", t("Add to playlist").into(), Box::new(move || add_to_playlist(&w, &vv))));
-    if !v.live {
-        let (w, vv) = (win.clone(), v.clone());
-        a.push(("folder-download-symbolic", t("Download").into(), Box::new(move || download(&w, &vv))));
-    }
     let (w, vv) = (win.clone(), v.clone());
     a.push(("send-to-symbolic", t("Share").into(), Box::new(move || share(&w, &vv.watch_url(), &vv.title))));
     if !v.channel_id.is_empty() {
@@ -162,18 +156,6 @@ pub fn add_to_playlist(win: &Window, v: &Video) {
     sheet(win, t("Add to playlist"), a);
 }
 
-/// Download: the picture size (or sound only).
-pub fn download(win: &Window, v: &Video) {
-    let def = crate::data::prefs::load().download_quality;
-    let mut opts: Vec<(u32, String)> = [2160u32, 1440, 1080, 720, 480, 360].iter().map(|h| (*h, format!("{h}p"))).collect();
-    opts.push((0, t("Sound only (M4A)").into()));
-    let (w, vv) = (win.clone(), v.clone());
-    let on = Rc::new(move |h: u32| {
-        crate::data::downloads::add(&vv, h == 0, h);
-        w.toast(t("Download started"));
-    });
-    widgets::choose(win, t("Download"), Some(t("Videos go to Videos/TubeCtrl, sound to Music/TubeCtrl. Above 1080p the picture is AV1.")), opts, Some(def), move |h| on(h));
-}
 
 /// Signed in: your account's playlists, with this video in them or not.
 fn account_playlists(win: &Window, v: &Video) {

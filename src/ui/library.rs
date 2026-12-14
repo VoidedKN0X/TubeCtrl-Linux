@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 //! The Library tab and its lists, all kept on this phone: history, Watch later, your playlists,
-//! saved YouTube playlists and downloads.
+//! and saved YouTube playlists.
 
 use adw::prelude::*;
 
@@ -77,12 +77,6 @@ fn fill(win: &Window, body: &gtk::Box) {
     let w = win.clone();
     g.add(&widgets::nav_row(t("Watch later"), Some(&p("{n} video", "{n} videos", lib.watch_later.len() as i64, &[])), Some("preferences-system-time-symbolic"), move || open_watch_later(&w)));
     let w = win.clone();
-    let dl = crate::data::downloads::list();
-    let done = dl.iter().filter(|d| d.state == "done").count();
-    let running = dl.iter().filter(|d| d.state == "running" || d.state == "queued").count();
-    let sub = if running > 0 { f("{a0} done, {a1} in progress", &[("a0", &done), ("a1", &running)]) } else { p("{n} video", "{n} videos", done as i64, &[]) };
-    g.add(&widgets::nav_row(t("Downloads"), Some(&sub), Some("folder-download-symbolic"), move || crate::ui::downloads::open(&w)));
-    let w = win.clone();
     g.add(&widgets::nav_row(t("Subscriptions"), Some(&p("{n} channel", "{n} channels", lib.subscriptions.len() as i64, &[])), Some("tube-subscriptions-symbolic"), move || crate::ui::subs::manage(&w)));
     body.append(&g.root);
     // Your playlists.
@@ -149,19 +143,6 @@ pub fn tab(win: &Window) -> gtk::Widget {
     fill(win, &body);
     let (w, b) = (win.clone(), body.clone());
     library::watch(&body, move || fill(&w, &b));
-    // Download progress changes the Downloads row.
-    let (w, b) = (win.clone(), body.clone());
-    let last = std::rc::Rc::new(std::cell::Cell::new(crate::data::downloads::generation()));
-    gtk::glib::timeout_add_seconds_local(3, move || {
-        if b.root().is_none() && b.parent().is_none() {
-            return gtk::glib::ControlFlow::Break;
-        }
-        let g = crate::data::downloads::generation();
-        if last.replace(g) != g && b.is_mapped() {
-            fill(&w, &b);
-        }
-        gtk::glib::ControlFlow::Continue
-    });
     widgets::scroll(&body).upcast()
 }
 

@@ -133,7 +133,6 @@ image.hero { min-width: 72px; min-height: 72px; padding: 0; border-radius: 24px;
 .video-card .art.thumb { border-radius: 22px; }
 .thumb-badge { margin: 6px; padding: 1px 6px; border-radius: 6px; background: alpha(black, 0.78); color: white; font-weight: 700; font-size: 11px; }
 .thumb-badge.live { background: #E53935; color: white; }
-.thumb-saved { margin: 6px; padding: 3px; border-radius: 6px; background: alpha(black, 0.7); color: white; -gtk-icon-size: 12px; }
 progressbar.art-progress trough { min-height: 3px; border-radius: 0; background: alpha(white, 0.35); }
 progressbar.art-progress progress { min-height: 3px; border-radius: 0; background: var(--accent-bg-color); }
 button.card-button { padding: 0; margin: 0; background: none; border-radius: 14px; min-height: 0; min-width: 0; box-shadow: none; }

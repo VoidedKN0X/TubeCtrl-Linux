@@ -17,7 +17,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use adw::prelude::*;
 use gtk::gio;
 
-/// Started with --background (at login, to finish downloads): no window.
+/// Started with --background (at login, for new-video notifications): no window.
 static BACKGROUND: AtomicBool = AtomicBool::new(false);
 
 /// TubeCtrl is on screen (or its window is open).
@@ -47,9 +47,9 @@ pub fn is_foreground() -> bool {
     FOREGROUND.load(Ordering::SeqCst)
 }
 
-/// Background playback, downloads or new-video checks keep TubeCtrl running with the window closed.
+/// Background playback or new-video checks keep TubeCtrl running with the window closed.
 pub fn background_busy() -> bool {
-    player::is_playing_in_background() || data::downloads::busy() || data::notifier::wanted()
+    player::is_playing_in_background() || data::notifier::wanted()
 }
 
 fn main() -> gtk::glib::ExitCode {
@@ -69,13 +69,12 @@ fn main() -> gtk::glib::ExitCode {
             gtk::IconTheme::for_display(&display).add_resource_path("/com/vknxworks/TubeCtrl/icons");
         }
         theme::init("/com/vknxworks/TubeCtrl", &theme, p.wallpaper_colour, p.reduce_transparency);
-        data::downloads::start();
         data::notifier::start();
         let quit = gio::SimpleAction::new("quit", None);
         let a = app.clone();
         quit.connect_activate(move |_, _| a.quit());
         app.add_action(&quit);
-        // A tapped notification, desktop action or media control: "subscriptions", "downloads", …
+        // A tapped notification, desktop action or media control: "subscriptions", "watch/<id>", …
         let open = gio::SimpleAction::new("open", Some(gtk::glib::VariantTy::STRING));
         let a = app.clone();
         open.connect_activate(move |_, v| {
@@ -144,7 +143,7 @@ fn activate(app: &adw::Application, show: bool) {
         return;
     }
     let win = ui::window::Window::new(app);
-    // Stay alive while the window is hidden (background playback, downloads); quits when nothing keeps it.
+    // Stay alive while the window is hidden (background playback, notifications); quits when nothing keeps it.
     std::mem::forget(app.hold());
     win.start();
     if show {

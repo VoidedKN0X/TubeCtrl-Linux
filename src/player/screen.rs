@@ -772,12 +772,6 @@ fn fill_details(ui: &Rc<Ui>, p: &Rc<Player>) {
     let (w, vv) = (win.clone(), v.clone());
     add.connect_clicked(move |_| crate::ui::menus::add_to_playlist(&w, &vv));
     actions.append(&add);
-    if !v.live {
-        let dl = action_chip("folder-download-symbolic", t("Download"));
-        let (w, vv) = (win.clone(), v.clone());
-        dl.connect_clicked(move |_| crate::ui::menus::download(&w, &vv));
-        actions.append(&dl);
-    }
     let audio = action_chip("audio-headphones-symbolic", t("Audio only"));
     if p.audio_only.get() {
         audio.add_css_class("active");

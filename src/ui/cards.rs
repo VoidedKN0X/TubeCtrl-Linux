@@ -93,10 +93,6 @@ pub fn thumbnail(v: &Video, width: i32, height: i32) -> (gtk::Overlay, gtk::Pict
         let bar = gtk::ProgressBar::builder().fraction(pr).css_classes(["art-progress"]).valign(gtk::Align::End).build();
         o.add_overlay(&bar);
     }
-    if crate::data::downloads::local_file(&v.id).is_some() {
-        let i = gtk::Image::builder().icon_name("folder-download-symbolic").css_classes(["thumb-saved"]).halign(gtk::Align::Start).valign(gtk::Align::End).build();
-        o.add_overlay(&i);
-    }
     (o, pic)
 }
 

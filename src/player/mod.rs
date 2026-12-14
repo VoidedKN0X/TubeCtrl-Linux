@@ -81,8 +81,6 @@ pub struct Player {
     /// Monotonic ms when the sleep timer stops playback; or at the end of this video.
     pub sleep_at: Cell<Option<i64>>,
     pub sleep_at_end: Cell<bool>,
-    /// Plays a downloaded file.
-    pub local: Cell<bool>,
     pub autoplay: Cell<bool>,
     load_gen: Cell<u64>,
     listeners: RefCell<Vec<(gtk::glib::WeakRef<gtk::Widget>, Rc<dyn Fn()>)>>,
@@ -163,7 +161,6 @@ fn ensure(win: &Window) -> Option<Rc<Player>> {
         caption_text: RefCell::new(String::new()),
         sleep_at: Cell::new(None),
         sleep_at_end: Cell::new(false),
-        local: Cell::new(false),
         autoplay: Cell::new(prefs::load().autoplay_next),
         load_gen: Cell::new(0),
         listeners: RefCell::new(vec![]),
@@ -322,7 +319,7 @@ impl Player {
         let st = self.state();
         if let Some(e) = st.error.clone() {
             // Addresses expire after some hours, and YouTube may refuse one: ask again once.
-            if !self.reresolved.get() && !self.local.get() && self.error.borrow().is_none() {
+            if !self.reresolved.get() && self.error.borrow().is_none() {
                 self.reresolved.set(true);
                 let pos = st.position_ms;
                 tracing::warn!("player: playback error ({e}), asking YouTube again");
@@ -399,19 +396,13 @@ impl Player {
         let me = self.clone();
         let vid = v.id.clone();
         rt::spawn_local(async move {
-            // A downloaded copy plays from the phone.
-            let local = crate::data::downloads::local_file(&vid);
             let id2 = vid.clone();
-            let r = if let Some(d) = &local {
-                Ok(Streams { video_id: vid.clone(), title: d.video.title.clone(), author: d.video.channel.clone(), channel_id: d.video.channel_id.clone(), length_s: d.video.duration_s.unwrap_or(0), source: "download".into(), ..Default::default() })
-            } else {
-                rt::run(async move { crate::yt::player::streams(&id2).await }).await
-            };
+            let r = rt::run(async move { crate::yt::player::streams(&id2).await }).await;
             if me.load_gen.get() != generation || me.closed.get() {
                 return;
             }
             match r {
-                Ok(s) => me.start(s, local.map(|d| d.path), resume.unwrap_or(0), generation),
+                Ok(s) => me.start(s, resume.unwrap_or(0), generation),
                 Err(e) => {
                     me.loading.set(false);
                     me.error.replace(Some(crate::ui::util::humanize(&e)));
@@ -424,7 +415,7 @@ impl Player {
         }
     }
 
-    fn start(self: &Rc<Self>, s: Streams, local_path: Option<String>, start_ms: i64, generation: u64) {
+    fn start(self: &Rc<Self>, s: Streams, start_ms: i64, generation: u64) {
         // Fill in what the list didn't know (a link, an import).
         if let Some(v) = self.video.borrow_mut().as_mut() {
             if v.title.is_empty() {
@@ -456,10 +447,9 @@ impl Player {
         let p = prefs::load();
         let metered = crate::data::network::state() == crate::data::network::Net::Metered;
         let max_h = self.height_override.get().unwrap_or_else(|| p.max_height(metered));
-        let (uri, choice) = match &local_path {
-            Some(path) => (gtk::glib::filename_to_uri(path, None).map(|u| u.to_string()).unwrap_or_default(), Choice { video: None, audio: None }),
-            None if s.live => (s.hls.clone().unwrap_or_default(), Choice { video: None, audio: None }),
-            None => {
+        let (uri, choice) = match () {
+            _ if s.live => (s.hls.clone().unwrap_or_default(), Choice { video: None, audio: None }),
+            _ => {
                 let c = crate::yt::dash::choose(&s, max_h, &p.codec, self.audio_only.get(), self.audio_track.borrow().as_deref());
                 match crate::yt::dash::uri(&s, &c) {
                     Ok(u) => (u, c),
@@ -467,7 +457,6 @@ impl Player {
                 }
             }
         };
-        self.local.set(local_path.is_some());
         if uri.is_empty() {
             self.loading.set(false);
             self.error.replace(Some(t("YouTube didn't hand out this video's streams").into()));
@@ -578,9 +567,8 @@ impl Player {
     pub fn reload_here(self: &Rc<Self>) {
         let pos = self.state().position_ms;
         if let Some(s) = self.streams.borrow().clone() {
-            let path = crate::data::downloads::local_file(&s.video_id).map(|d| d.path);
             let g = self.load_gen.get();
-            self.start(s, path, pos, g);
+            self.start(s, pos, g);
         }
     }
 
@@ -778,7 +766,7 @@ impl Player {
     /// SponsorBlock at the current position: skip, offer a button, mute, or leave alone.
     fn sponsorblock(&self, pos: i64, playing: bool) {
         let p = prefs::load();
-        if !p.sb_enabled || self.local.get() && self.segments.borrow().is_empty() {
+        if !p.sb_enabled && self.segments.borrow().is_empty() {
             return;
         }
         let segs = self.segments.borrow().clone();
@@ -885,7 +873,7 @@ impl Player {
         if self.mode.get() == Mode::Short && self.marked.get() {
             return;
         }
-        if !crate::data::account::signed_in() || !prefs::load().history_enabled || self.local.get() {
+        if !crate::data::account::signed_in() || !prefs::load().history_enabled {
             return;
         }
         let Some(v) = self.video.borrow().clone() else { return };
@@ -967,8 +955,7 @@ impl Player {
                 }
             }
             if let Some(s) = self.streams.borrow().clone() {
-                let path = crate::data::downloads::local_file(&s.video_id).map(|d| d.path);
-                self.start(s, path, st.position_ms, self.load_gen.get());
+                self.start(s, st.position_ms, self.load_gen.get());
             }
         } else {
             self.error.replace(Some(t("Playback got stuck. Check the connection and try again.").into()));

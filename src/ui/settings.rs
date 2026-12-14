@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 //! Settings: appearance, privacy and security (the app lock, histories), playback, captions,
-//! SponsorBlock, Return YouTube Dislike and DeArrow, what the feeds show, downloads, links, the
+//! SponsorBlock, Return YouTube Dislike and DeArrow, what the feeds show, links, the
 //! YouTube connection (player client, fallback instance) and the backups.
 
 use adw::prelude::*;
@@ -143,12 +143,6 @@ fn fill(win: &Window, body: &gtk::Box) {
     g.add(&widgets::nav_row(t("New video notifications"), Some(&p("{n} channel with the bell on", "{n} channels with the bell on", bells as i64, &[])), Some("preferences-system-notifications-symbolic"), move || crate::ui::subs::manage(&w)));
     body.append(&g.root);
 
-    // Downloads.
-    let g = Group::new(Some(t("Downloads"))).with_footer(t("Videos are saved to Videos/TubeCtrl, sound to Music/TubeCtrl."));
-    let dq: Vec<(u32, String)> = [2160u32, 1440, 1080, 720, 480, 360].iter().map(|h| (*h, format!("{h}p"))).collect();
-    g.add(&widgets::choice_row(win, t("Download quality"), Some("folder-download-symbolic"), dq, s.download_quality, |v| update(|p| p.download_quality = v)));
-    g.add(&widgets::switch_row(t("Download on Wi-Fi only"), None, Some("network-wireless-symbolic"), s.download_wifi_only, |v| update(|p| p.download_wifi_only = v)));
-    body.append(&g.root);
 
     body.append(&links_group(win).root);
     body.append(&youtube_group(win, &s).root);
@@ -236,7 +230,7 @@ fn privacy_group(win: &Window, s: &prefs::Prefs) -> Group {
     let lock_on = lock::enabled();
     let g = Group::new(Some(t("Privacy and security")));
     if lock_on {
-        g.set_footer(Some(t("A video that's already playing and downloads in progress carry on while TubeCtrl is locked, with their controls on the lock screen; anything new needs an unlock.")));
+        g.set_footer(Some(t("A video that's already playing carries on while TubeCtrl is locked, with its controls on the lock screen; anything new needs an unlock.")));
     }
     let w = win.clone();
     g.add(&widgets::switch_row(

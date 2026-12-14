@@ -11,7 +11,7 @@ Keywords=YouTube;video;shorts;SponsorBlock;dislike;DeArrow;subscriptions;NewPipe
 MimeType=x-scheme-handler/vnd.youtube;x-scheme-handler/youtube;x-scheme-handler/https;x-scheme-handler/http;
 StartupNotify=true
 X-Purism-FormFactor=Workstation;Mobile;
-Actions=Search;Subscriptions;Shorts;Downloads;Clipboard;
+Actions=Search;Subscriptions;Shorts;Clipboard;
 
 [Desktop Action Search]
 Name=Search
@@ -24,10 +24,6 @@ Exec=tubectrl --page=subscriptions
 [Desktop Action Shorts]
 Name=Shorts
 Exec=tubectrl --page=shorts
-
-[Desktop Action Downloads]
-Name=Downloads
-Exec=tubectrl --page=downloads
 
 [Desktop Action Clipboard]
 Name=Open link from clipboard

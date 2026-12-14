@@ -231,7 +231,7 @@ pub fn restore_library(win: &Window) {
 pub fn group(win: &Window) -> gtk::Widget {
     let g = Group::new(Some(t("Back up and restore"))).with_footer(t("A settings file never holds the app lock or its PIN. A library file holds your subscriptions, history, playlists and Watch later."));
     let w = win.clone();
-    g.add(&widgets::button_row(t("Save settings to a file"), Some(t("Pick where to keep it, such as Downloads or a cloud folder")), Some("document-save-symbolic"), move || save(&w)));
+    g.add(&widgets::button_row(t("Save settings to a file"), Some(t("Pick where to keep it, such as a cloud folder")), Some("document-save-symbolic"), move || save(&w)));
     let w = win.clone();
     g.add(&widgets::button_row(t("Restore settings from a file"), Some(t("Asks first")), Some("folder-open-symbolic"), move || restore(&w)));
     let w = win.clone();
