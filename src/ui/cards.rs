@@ -30,13 +30,14 @@ fn title_of(v: &Video) -> String {
     v.title.clone()
 }
 
-fn thumb_of(v: &Video) -> String {
+/// The pictures to try for `v` (DeArrow's when on and known), best first, for `px` device pixels.
+fn thumb_chain(v: &Video, px: i32, vertical: bool) -> Vec<String> {
     if prefs::load().dearrow_thumbnails && !v.live {
         if let Some(tt) = crate::ext::dearrow::cached(&v.id).and_then(|b| b.thumb_time) {
-            return crate::ext::dearrow::thumb_url(&v.id, tt);
+            return vec![crate::ext::dearrow::thumb_url(&v.id, tt)];
         }
     }
-    v.thumb_url()
+    v.thumb_chain(px, vertical)
 }
 
 /// Asks DeArrow about these videos (when on) and updates their cards when it answers.
@@ -73,27 +74,56 @@ pub fn dearrow(videos: &[Video]) {
     });
 }
 
-/// A thumbnail with its run time (or LIVE) and the watched part as a red line.
-pub fn thumbnail(v: &Video, width: i32, height: i32) -> (gtk::Overlay, gtk::Picture) {
+/// How a thumbnail is shown.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Thumb {
+    /// 16:9 across the whole list (feed cards: edge to edge, square corners).
+    Card,
+    /// 16:9, this many px wide (rows, rails: rounded corners).
+    Row(i32),
+    /// 9:16 (Shorts), this many px wide, or 0: as wide as the grid gives.
+    Short(i32),
+}
+
+/// Device pixels per logical pixel (3 on the FP6).
+fn scale(win: &Window) -> i32 {
+    win.widget().scale_factor().max(2)
+}
+
+/// A thumbnail with its run time (or LIVE) and the watched part as a red line, always in its
+/// aspect ratio (aspect.rs), sharp: the picture asked for is at least as many device pixels as shown.
+pub fn thumbnail(win: &Window, v: &Video, kind: Thumb) -> (gtk::Widget, gtk::Picture) {
     let o = gtk::Overlay::builder().css_classes(["art", "thumb"]).overflow(gtk::Overflow::Hidden).build();
-    o.set_size_request(width, height);
     let ph = gtk::Box::builder().css_classes(["art-placeholder"]).hexpand(true).vexpand(true).build();
     o.set_child(Some(&ph));
     let pic = gtk::Picture::builder().content_fit(gtk::ContentFit::Cover).hexpand(true).vexpand(true).build();
-    images::load(&pic, &thumb_of(v));
-    o.add_overlay(&pic);
-    if let Some(b) = fmt::badge(v) {
-        let l = gtk::Label::builder().label(&b).css_classes(["thumb-badge"]).halign(gtk::Align::End).valign(gtk::Align::End).build();
-        if v.live {
-            l.add_css_class("live");
+    let sc = scale(win);
+    let (ratio, width, px, vertical) = match kind {
+        Thumb::Card => {
+            let w = win.widget().width();
+            (16.0 / 9.0, 0, (if w > 0 { w.min(720) } else { 400 }) * sc, false)
         }
-        o.add_overlay(&l);
+        Thumb::Row(w) => (16.0 / 9.0, w, w * sc, false),
+        Thumb::Short(w) => (9.0 / 16.0, w, (if w > 0 { w } else { 180 }) * sc * 16 / 9, true),
+    };
+    images::load_chain(&pic, thumb_chain(v, px, vertical));
+    o.add_overlay(&pic);
+    if !vertical {
+        if let Some(b) = fmt::badge(v) {
+            let l = gtk::Label::builder().label(&b).css_classes(["thumb-badge"]).halign(gtk::Align::End).valign(gtk::Align::End).build();
+            if v.live {
+                l.add_css_class("live");
+            }
+            o.add_overlay(&l);
+        }
     }
     if let Some(pr) = library::progress(&v.id) {
         let bar = gtk::ProgressBar::builder().fraction(pr).css_classes(["art-progress"]).valign(gtk::Align::End).build();
         o.add_overlay(&bar);
     }
-    (o, pic)
+    let a = crate::ui::aspect::Aspect::new(&o, ratio, width);
+    a.set_valign(gtk::Align::Start);
+    (a.upcast(), pic)
 }
 
 fn more_button(win: &Window, v: &Video, ctx: &menus_ctx::Ctx) -> gtk::Button {
@@ -118,28 +148,24 @@ pub mod menus_ctx {
 }
 pub use menus_ctx::Ctx;
 
-/// A video as a big card (Home, Subscriptions): the picture across, the channel's picture, the
-/// title and a line with channel, views and age.
+/// A video as a big card (Home, Subscriptions), like YouTube's phone feed: the 16:9 picture edge
+/// to edge, then the channel's picture, the title (two lines) and "channel · views · age".
 pub fn video_card(win: &Window, v: &Video, ctx: &Ctx) -> gtk::Widget {
     let root = gtk::Box::new(gtk::Orientation::Vertical, 10);
     root.add_css_class("video-card");
-    // 16:9 across the column (the column is the window less the 20 px gutters, at most 720).
-    let w = win.widget().width();
-    let width = if w > 0 { w.min(760) - 40 } else { 320 };
-    let (thumb, pic) = thumbnail(v, -1, (width * 9 / 16).max(120));
-    thumb.set_hexpand(true);
+    let (thumb, pic) = thumbnail(win, v, Thumb::Card);
     root.append(&thumb);
     let row = gtk::Box::new(gtk::Orientation::Horizontal, 12);
-    if let Some(a) = &v.channel_avatar {
-        let av = images::avatar(Some(a), &v.channel, 36);
-        av.set_valign(gtk::Align::Start);
-        row.append(&av);
-    }
+    row.add_css_class("card-meta");
+    let av = images::avatar(v.channel_avatar.as_deref(), &v.channel, 36);
+    av.set_valign(gtk::Align::Start);
+    av.set_visible(v.channel_avatar.is_some());
+    row.append(&av);
     let text = gtk::Box::new(gtk::Orientation::Vertical, 2);
     text.set_hexpand(true);
-    let title = gtk::Label::builder().label(title_of(v)).xalign(0.0).wrap(true).wrap_mode(gtk::pango::WrapMode::WordChar).lines(2).ellipsize(gtk::pango::EllipsizeMode::End).css_classes(["card-title"]).build();
+    let title = gtk::Label::builder().label(title_of(v)).xalign(0.0).wrap(true).wrap_mode(gtk::pango::WrapMode::WordChar).lines(2).ellipsize(gtk::pango::EllipsizeMode::End).width_chars(1).css_classes(["card-title"]).build();
     text.append(&title);
-    text.append(&gtk::Label::builder().label(fmt::video_meta(v, true)).xalign(0.0).wrap(true).lines(2).ellipsize(gtk::pango::EllipsizeMode::End).css_classes(["card-subtitle"]).build());
+    text.append(&gtk::Label::builder().label(fmt::video_meta(v, true)).xalign(0.0).wrap(true).wrap_mode(gtk::pango::WrapMode::WordChar).lines(2).ellipsize(gtk::pango::EllipsizeMode::End).width_chars(1).css_classes(["card-subtitle"]).build());
     row.append(&text);
     row.append(&more_button(win, v, ctx));
     root.append(&row);
@@ -147,25 +173,75 @@ pub fn video_card(win: &Window, v: &Video, ctx: &Ctx) -> gtk::Widget {
     clickable(win, &root, v, ctx)
 }
 
-/// A video as a row: a small picture on the left, the text on the right.
+/// A video as a row (search results, related, queue, playlists): YouTube's small 16:9 picture on
+/// the left with rounded corners, the text on the right.
 pub fn video_row(win: &Window, v: &Video, ctx: &Ctx) -> gtk::Widget {
     let row = gtk::Box::new(gtk::Orientation::Horizontal, 12);
     row.add_css_class("video-row");
-    let (thumb, pic) = thumbnail(v, 152, 86);
-    thumb.set_valign(gtk::Align::Start);
+    let (thumb, pic) = thumbnail(win, v, Thumb::Row(160));
     row.append(&thumb);
     let text = gtk::Box::new(gtk::Orientation::Vertical, 2);
     text.set_hexpand(true);
-    let title = gtk::Label::builder().label(title_of(v)).xalign(0.0).wrap(true).wrap_mode(gtk::pango::WrapMode::WordChar).lines(3).ellipsize(gtk::pango::EllipsizeMode::End).css_classes(["row-title"]).build();
+    let title = gtk::Label::builder().label(title_of(v)).xalign(0.0).wrap(true).wrap_mode(gtk::pango::WrapMode::WordChar).lines(2).ellipsize(gtk::pango::EllipsizeMode::End).width_chars(1).css_classes(["row-title"]).build();
     text.append(&title);
     let meta = fmt::video_meta(v, true);
     if !meta.is_empty() {
-        text.append(&gtk::Label::builder().label(meta).xalign(0.0).wrap(true).lines(2).ellipsize(gtk::pango::EllipsizeMode::End).css_classes(["card-subtitle"]).build());
+        text.append(&gtk::Label::builder().label(meta).xalign(0.0).wrap(true).wrap_mode(gtk::pango::WrapMode::WordChar).lines(2).ellipsize(gtk::pango::EllipsizeMode::End).width_chars(1).css_classes(["card-subtitle"]).build());
     }
     row.append(&text);
     row.append(&more_button(win, v, ctx));
     register(v, &title, &pic);
     clickable(win, &row, v, ctx)
+}
+
+/// A Short as a tile (shelf, grid): 9:16 picture with rounded corners, the title and the views.
+pub fn short_card(win: &Window, v: &Video, width: i32) -> gtk::Widget {
+    let root = gtk::Box::new(gtk::Orientation::Vertical, 6);
+    root.add_css_class("shorts-card");
+    let (thumb, pic) = thumbnail(win, v, Thumb::Short(width));
+    root.append(&thumb);
+    let title = gtk::Label::builder().label(title_of(v)).xalign(0.0).wrap(true).wrap_mode(gtk::pango::WrapMode::WordChar).lines(2).ellipsize(gtk::pango::EllipsizeMode::End).width_chars(1).max_width_chars(1).css_classes(["row-title"]).build();
+    root.append(&title);
+    if let Some(n) = v.views {
+        root.append(&gtk::Label::builder().label(fmt::views(n)).xalign(0.0).ellipsize(gtk::pango::EllipsizeMode::End).width_chars(1).css_classes(["card-subtitle"]).build());
+    }
+    if width > 0 {
+        root.set_size_request(width, -1);
+    }
+    register(v, &title, &pic);
+    let w = clickable(win, &root, v, &Ctx::Plain);
+    w.set_valign(gtk::Align::Start);
+    w
+}
+
+/// YouTube's Shorts shelf in a feed: a heading and a sideways row of 9:16 tiles.
+pub fn shorts_shelf(win: &Window, shorts: &[Video]) -> gtk::Widget {
+    let col = gtk::Box::new(gtk::Orientation::Vertical, 8);
+    col.add_css_class("shorts-shelf");
+    let head = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+    head.set_margin_start(12);
+    head.set_margin_end(12);
+    head.append(&gtk::Image::from_icon_name("tube-shorts-symbolic"));
+    head.append(&gtk::Label::builder().label(t("Shorts")).xalign(0.0).css_classes(["section-title"]).build());
+    col.append(&head);
+    let rail = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+    rail.set_margin_start(12);
+    rail.set_margin_end(12);
+    for v in shorts {
+        rail.append(&short_card(win, v, 150));
+    }
+    col.append(&widgets::hrail(&rail));
+    col.upcast()
+}
+
+/// Shorts as a grid (a channel's Shorts tab, the Shorts filter): two or three 9:16 tiles a line.
+pub fn shorts_grid(win: &Window, shorts: &[Video]) -> gtk::FlowBox {
+    let g = gtk::FlowBox::builder().selection_mode(gtk::SelectionMode::None).homogeneous(true).min_children_per_line(2).max_children_per_line(3).column_spacing(8).row_spacing(14).build();
+    g.add_css_class("shorts-grid");
+    for v in shorts {
+        g.append(&short_card(win, v, 0));
+    }
+    g
 }
 
 fn register(v: &Video, title: &gtk::Label, pic: &gtk::Picture) {
@@ -281,7 +357,7 @@ pub fn subscribe_button(id: &str, name: &str, avatar: Option<String>, small: boo
 pub fn playlist_row(win: &Window, p: &Playlist) -> gtk::Widget {
     let row = gtk::Box::new(gtk::Orientation::Horizontal, 12);
     row.add_css_class("video-row");
-    let o = images::art(p.thumbnail.as_deref(), 152, 86, None, "thumb");
+    let o = images::art(p.thumbnail.as_deref(), 160, 90, None, "thumb");
     if let Some(n) = p.count {
         o.add_overlay(&gtk::Label::builder().label(crate::i18n::p("{n} video", "{n} videos", n as i64, &[])).css_classes(["thumb-badge"]).halign(gtk::Align::End).valign(gtk::Align::End).build());
     }
@@ -289,7 +365,7 @@ pub fn playlist_row(win: &Window, p: &Playlist) -> gtk::Widget {
     row.append(&o);
     let text = gtk::Box::new(gtk::Orientation::Vertical, 2);
     text.set_hexpand(true);
-    text.append(&gtk::Label::builder().label(&p.title).xalign(0.0).wrap(true).lines(2).ellipsize(gtk::pango::EllipsizeMode::End).css_classes(["row-title"]).build());
+    text.append(&gtk::Label::builder().label(&p.title).xalign(0.0).wrap(true).wrap_mode(gtk::pango::WrapMode::WordChar).lines(2).ellipsize(gtk::pango::EllipsizeMode::End).width_chars(1).css_classes(["row-title"]).build());
     let mut meta = vec![t("Playlist").to_string()];
     if !p.channel.is_empty() {
         meta.push(p.channel.clone());
@@ -379,8 +455,30 @@ impl Endless {
 
     pub fn append(&self, page: Page) {
         let videos: Vec<Video> = page.items.iter().filter_map(|i| if let Item::Video(v) = i { Some(v.clone()) } else { None }).collect();
-        for i in page.items.iter().filter(|i| keep(i)) {
-            self.list.append(&item(&self.win, i, self.big, &Ctx::Plain));
+        let items: Vec<&Item> = page.items.iter().filter(|i| keep(i)).collect();
+        let shorts: Vec<Video> = items.iter().filter_map(|i| if let Item::Video(v) = i { v.short.then(|| v.clone()) } else { None }).collect();
+        if !shorts.is_empty() && shorts.len() == items.len() {
+            // All Shorts (a channel's Shorts tab): a grid of 9:16 tiles.
+            let g = shorts_grid(&self.win, &shorts);
+            if self.big {
+                g.set_margin_start(12);
+                g.set_margin_end(12);
+            }
+            self.list.append(&g);
+        } else {
+            let mut shelf_done = false;
+            for i in items {
+                match i {
+                    // Shorts among other videos: one shelf where the first of them was.
+                    Item::Video(v) if v.short && self.big => {
+                        if !shelf_done {
+                            shelf_done = true;
+                            self.list.append(&shorts_shelf(&self.win, &shorts));
+                        }
+                    }
+                    _ => self.list.append(&item(&self.win, i, self.big, &Ctx::Plain)),
+                }
+            }
         }
         dearrow(&videos);
         self.next.replace(page.continuation);
@@ -407,11 +505,31 @@ impl Endless {
     }
 }
 
-/// A plain list of videos (no more pages).
+/// A plain list of videos (no more pages). Big: feed cards, with the Shorts among them in one
+/// shelf (or a grid when they're all Shorts).
 pub fn video_list(win: &Window, videos: &[Video], big: bool, ctx: impl Fn(usize) -> Ctx) -> gtk::Box {
     let list = gtk::Box::new(gtk::Orientation::Vertical, if big { 22 } else { 14 });
     list.add_css_class("item-list");
+    let shorts: Vec<Video> = videos.iter().filter(|v| v.short).cloned().collect();
+    if big && !shorts.is_empty() && shorts.len() == videos.len() {
+        let g = shorts_grid(win, &shorts);
+        g.set_margin_start(12);
+        g.set_margin_end(12);
+        list.append(&g);
+        dearrow(videos);
+        return list;
+    }
+    // Shorts go in one shelf (feeds, related videos), but not in a queue (its order matters).
+    let shelf = big || ctx(0) == Ctx::Plain;
+    let mut shelf_done = false;
     for (i, v) in videos.iter().enumerate() {
+        if shelf && v.short && shorts.len() < videos.len() {
+            if !shelf_done {
+                shelf_done = true;
+                list.append(&shorts_shelf(win, &shorts));
+            }
+            continue;
+        }
         let c = ctx(i);
         list.append(&if big { video_card(win, v, &c) } else { video_row(win, v, &c) });
     }

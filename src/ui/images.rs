@@ -14,9 +14,9 @@ use crate::rt;
 thread_local! {
     static MEMORY: RefCell<HashMap<String, gdk::Texture>> = RefCell::new(HashMap::new());
     static ORDER: RefCell<Vec<String>> = const { RefCell::new(Vec::new()) };
+    /// Addresses that answered 404 this session (hq720 is missing for some videos).
+    static MISSING: RefCell<std::collections::HashSet<String>> = RefCell::new(std::collections::HashSet::new());
 }
-
-const MEMORY_MAX: usize = 400;
 
 fn cache_dir() -> std::path::PathBuf {
     glib::user_cache_dir().join(if crate::test_mode() { "tubectrl-test" } else { "tubectrl" }).join("images")
@@ -26,14 +26,30 @@ fn cache_file(url: &str) -> std::path::PathBuf {
     cache_dir().join(hex::encode(sha2::Sha256::digest(url.as_bytes())))
 }
 
+/// Decoded pictures kept in memory, in bytes (a 1280×720 thumbnail is 3.7 MB decoded).
+const MEMORY_BUDGET: usize = 160 * 1024 * 1024;
+
+thread_local! {
+    static MEMORY_USED: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+fn bytes_of(t: &gdk::Texture) -> usize {
+    (t.width().max(0) as usize) * (t.height().max(0) as usize) * 4
+}
+
 fn remember(url: &str, tex: &gdk::Texture) {
-    MEMORY.with(|m| m.borrow_mut().insert(url.to_string(), tex.clone()));
+    if MEMORY.with(|m| m.borrow_mut().insert(url.to_string(), tex.clone())).is_some() {
+        return;
+    }
+    MEMORY_USED.with(|u| u.set(u.get() + bytes_of(tex)));
     ORDER.with(|o| {
         let mut o = o.borrow_mut();
         o.push(url.to_string());
-        if o.len() > MEMORY_MAX {
+        while MEMORY_USED.with(|u| u.get()) > MEMORY_BUDGET && o.len() > 1 {
             let old = o.remove(0);
-            MEMORY.with(|m| m.borrow_mut().remove(&old));
+            if let Some(t) = MEMORY.with(|m| m.borrow_mut().remove(&old)) {
+                MEMORY_USED.with(|u| u.set(u.get().saturating_sub(bytes_of(&t))));
+            }
         }
     });
 }
@@ -56,7 +72,7 @@ pub async fn texture(url: String) -> Option<gdk::Texture> {
         }
         let r = crate::yt::http().get(&u2).send().await.ok()?;
         if !r.status().is_success() {
-            return None;
+            return Some(vec![]);
         }
         let b = r.bytes().await.ok()?.to_vec();
         let _ = std::fs::create_dir_all(cache_dir());
@@ -64,6 +80,10 @@ pub async fn texture(url: String) -> Option<gdk::Texture> {
         Some(b)
     })
     .await?;
+    if bytes.is_empty() {
+        MISSING.with(|m| m.borrow_mut().insert(url.clone()));
+        return None;
+    }
     let tex = gdk::Texture::from_bytes(&glib::Bytes::from_owned(bytes)).ok()?;
     remember(&url, &tex);
     Some(tex)
@@ -93,6 +113,48 @@ pub fn load(pic: &gtk::Picture, url: &str) {
             }
         }
     });
+}
+
+/// Loads the first of `urls` that exists into `pic` (best first: see Video::thumb_chain). Shows
+/// what's in memory at once; while a better one loads, keeps that.
+pub fn load_chain(pic: &gtk::Picture, urls: Vec<String>) {
+    let Some(first) = urls.first().cloned() else { return };
+    unsafe { pic.set_data("tubectrl-url", first.clone()) };
+    let urls: Vec<String> = urls.into_iter().filter(|u| !MISSING.with(|m| m.borrow().contains(u))).collect();
+    if let Some(t) = urls.first().and_then(|u| MEMORY.with(|m| m.borrow().get(u).cloned())) {
+        pic.set_paintable(Some(&t));
+        return;
+    }
+    let weak = pic.downgrade();
+    rt::spawn_local(async move {
+        for u in urls {
+            if let Some(tex) = texture(u).await {
+                if let Some(p) = weak.upgrade() {
+                    let current = unsafe { p.data::<String>("tubectrl-url").map(|u| u.as_ref().clone()) };
+                    if current.as_deref() == Some(first.as_str()) {
+                        p.set_paintable(Some(&tex));
+                    }
+                }
+                return;
+            }
+        }
+        if let Some(p) = weak.upgrade() {
+            p.add_css_class("art-failed");
+        }
+    });
+}
+
+/// A channel picture's address at `px` device pixels (yt3.ggpht.com takes the size in the address:
+/// "=s88-c-k…"), so avatars aren't upscaled.
+fn sized_avatar(url: &str, px: i32) -> String {
+    if let Some(i) = url.rfind("=s") {
+        let rest = &url[i + 2..];
+        let digits = rest.chars().take_while(|c| c.is_ascii_digit()).count();
+        if digits > 0 && (url.contains("ggpht.com") || url.contains("googleusercontent.com")) {
+            return format!("{}=s{}{}", &url[..i], px, &rest[digits..]);
+        }
+    }
+    url.to_string()
 }
 
 /// Artwork of a fixed size: the picture over a plain placeholder with the item's name (ArtImage).
@@ -127,7 +189,7 @@ pub fn avatar(url: Option<&str>, name: &str, size: i32) -> adw::Avatar {
     let a = adw::Avatar::new(size, Some(name), true);
     if let Some(u) = url {
         let a2 = a.downgrade();
-        let u = u.to_string();
+        let u = sized_avatar(u, (size * 3).max(88));
         rt::spawn_local(async move {
             if let (Some(t), Some(a)) = (texture(u).await, a2.upgrade()) {
                 a.set_custom_image(Some(&t));
@@ -141,4 +203,6 @@ pub fn avatar(url: Option<&str>, name: &str, size: i32) -> adw::Avatar {
 pub fn clear_cache() {
     let _ = std::fs::remove_dir_all(cache_dir());
     let _ = MEMORY.try_with(|m| m.borrow_mut().clear());
+    let _ = ORDER.try_with(|o| o.borrow_mut().clear());
+    let _ = MEMORY_USED.try_with(|u| u.set(0));
 }

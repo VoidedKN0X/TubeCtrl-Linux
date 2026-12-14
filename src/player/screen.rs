@@ -225,6 +225,85 @@ fn build(win: &Window, p: &Rc<Player>) -> Rc<Ui> {
         }
         let _ = &w2;
     });
+    // TUBECTRL_TEST_SCROLL=12: after 12 s, scrolls the details to the end (what a swipe does) and
+    // prints where it got and any gesture under the details that could take a swipe first.
+    // TUBECTRL_TEST_DESC=12: opens the description sheet.
+    if crate::test_mode() {
+        if let Some(secs) = std::env::var("TUBECTRL_TEST_SCROLL").ok().and_then(|v| v.parse::<u32>().ok()) {
+            let uiw = Rc::downgrade(&ui);
+            glib::timeout_add_seconds_local_once(secs, move || {
+                let Some(ui) = uiw.upgrade() else { return };
+                let a = ui.details.vadjustment();
+                eprintln!("TEST scroll: before value={} upper={} page={} kinetic={}", a.value(), a.upper(), a.page_size(), ui.details.is_kinetic_scrolling());
+                a.set_value(a.upper() - a.page_size());
+                eprintln!("TEST scroll: after value={} (end={})", a.value(), a.upper() - a.page_size());
+                fn audit(w: &gtk::Widget, out: &mut Vec<String>) {
+                    for c in w.observe_controllers().iter::<glib::Object>().flatten() {
+                        if let Ok(ec) = c.downcast::<gtk::EventController>() {
+                            let drag = ec.is::<gtk::GestureDrag>() || ec.is::<gtk::GestureSwipe>() || ec.is::<gtk::GestureLongPress>();
+                            if drag && !w.is::<gtk::ScrolledWindow>() {
+                                out.push(format!("{} {:?} on {} {:?}", ec.type_().name(), ec.propagation_phase(), w.type_().name(), w.css_classes()));
+                            }
+                        }
+                    }
+                    if let Some(sw) = w.downcast_ref::<gtk::ScrolledWindow>() {
+                        if !sw.has_css_class("hrail") {
+                            out.push(format!("nested scroller {:?} kinetic={}", sw.css_classes(), sw.is_kinetic_scrolling()));
+                        } else if sw.is_kinetic_scrolling() {
+                            out.push(format!("hrail with kinetic drag {:?}", sw.css_classes()));
+                        }
+                    }
+                    let mut c = w.first_child();
+                    while let Some(ch) = c {
+                        audit(&ch, out);
+                        c = ch.next_sibling();
+                    }
+                }
+                let mut out = vec![];
+                audit(ui.details_body.upcast_ref(), &mut out);
+                let capture: Vec<&String> = out.iter().filter(|l| l.contains("Capture") || l.contains("scroller") || l.contains("kinetic")).collect();
+                eprintln!("TEST scroll: {} drag-type controllers under the details, {} that could take a swipe first", out.len(), capture.len());
+                for l in &out {
+                    eprintln!("TEST scroll:   {l}");
+                }
+                let mut rows = 0;
+                let mut c = ui.details_body.first_child();
+                while let Some(ch) = c {
+                    if ch.has_css_class("item-list") {
+                        let mut r = ch.first_child();
+                        while let Some(x) = r {
+                            rows += 1;
+                            r = x.next_sibling();
+                        }
+                    }
+                    c = ch.next_sibling();
+                }
+                eprintln!("TEST scroll: {rows} related/queue rows");
+            });
+        }
+        if let Some(secs) = std::env::var("TUBECTRL_TEST_DESC").ok().and_then(|v| v.parse::<u32>().ok()) {
+            let uiw = Rc::downgrade(&ui);
+            glib::timeout_add_seconds_local_once(secs, move || {
+                let Some(ui) = uiw.upgrade() else { return };
+                fn find(w: &gtk::Widget) -> Option<gtk::Button> {
+                    if w.has_css_class("watch-head") {
+                        return w.clone().downcast::<gtk::Button>().ok();
+                    }
+                    let mut c = w.first_child();
+                    while let Some(ch) = c {
+                        if let Some(b) = find(&ch) {
+                            return Some(b);
+                        }
+                        c = ch.next_sibling();
+                    }
+                    None
+                }
+                if let Some(b) = find(ui.details_body.upcast_ref()) {
+                    b.emit_clicked();
+                }
+            });
+        }
+    }
     let w4 = win.clone();
     ui.page.connect_hidden(move |_| {
         // Leaving the page: the mini player takes over; full screen ends.
@@ -451,9 +530,13 @@ fn wire(win: &Window, p: &Rc<Player>, ui: &Rc<Ui>, down: gtk::Button, cc: gtk::B
                 if dx.abs() > 24.0 && dx.abs() > dy.abs() && !p.is_live() {
                     mode.set(1);
                     g.set_state(gtk::EventSequenceState::Claimed);
-                } else if dy > 60.0 && dy.abs() > dx.abs() * 2.0 && !ui.fullscreen.get() {
-                    // A swipe down: minimise, like YouTube.
+                } else if dy > 60.0 && dy.abs() > dx.abs() * 2.0 {
+                    // A swipe down: minimise (or leave full screen), like YouTube.
                     mode.set(2);
+                    g.set_state(gtk::EventSequenceState::Claimed);
+                } else if dy < -60.0 && dy.abs() > dx.abs() * 2.0 {
+                    // A swipe up: full screen.
+                    mode.set(3);
                     g.set_state(gtk::EventSequenceState::Claimed);
                 } else {
                     return;
@@ -475,9 +558,20 @@ fn wire(win: &Window, p: &Rc<Player>, ui: &Rc<Ui>, down: gtk::Button, cc: gtk::B
     }
     {
         let (pw, target, mode, w) = (Rc::downgrade(p), target.clone(), mode.clone(), win.clone());
+        let uiw = Rc::downgrade(ui);
         drag.connect_drag_end(move |_, _, _| {
-            if mode.get() == 2 {
-                w.pop();
+            if mode.get() == 2 || mode.get() == 3 {
+                let Some(ui) = uiw.upgrade() else { return };
+                let full = ui.fullscreen.get() || landscape(&w);
+                match (mode.get(), full) {
+                    (2, true) => set_fullscreen(&w, &ui, false),
+                    (2, false) => {
+                        w.widget().unfullscreen();
+                        w.pop();
+                    }
+                    (3, false) => set_fullscreen(&w, &ui, true),
+                    _ => {}
+                }
                 return;
             }
             if let (Some(p), Some(to)) = (pw.upgrade(), target.take()) {
@@ -528,9 +622,9 @@ fn refresh(ui: &Rc<Ui>, p: &Rc<Player>) {
     ui.picture.set_visible(!audio_only);
     if audio_only {
         if let Some(v) = &v {
-            let url = v.thumb_large();
-            if unsafe { ui.art.data::<String>("tubectrl-url").map(|u| u.as_ref().clone()) } != Some(url.clone()) {
-                images::load(&ui.art, &url);
+            let chain = v.thumb_chain(1280, false);
+            if unsafe { ui.art.data::<String>("tubectrl-url").map(|u| u.as_ref().clone()) } != chain.first().cloned() {
+                images::load_chain(&ui.art, chain);
             }
         }
     }
@@ -669,10 +763,13 @@ fn fill_details(ui: &Rc<Ui>, p: &Rc<Player>) {
     if title.is_empty() {
         title = watch.as_ref().map(|w| w.title.clone()).unwrap_or_default();
     }
-    let title_l = gtk::Label::builder().label(&title).xalign(0.0).wrap(true).wrap_mode(gtk::pango::WrapMode::WordChar).selectable(true).css_classes(["watch-title"]).build();
-    pad.append(&title_l);
+    // Title and "views · date …more": a tap opens the description sheet (YouTube's layout; the
+    // labels aren't selectable, so a swipe that starts on them scrolls the page).
+    let head = gtk::Box::new(gtk::Orientation::Vertical, 4);
+    let title_l = gtk::Label::builder().label(&title).xalign(0.0).wrap(true).wrap_mode(gtk::pango::WrapMode::WordChar).lines(3).ellipsize(gtk::pango::EllipsizeMode::End).width_chars(1).css_classes(["watch-title"]).build();
+    head.append(&title_l);
     let mut meta: Vec<String> = vec![];
-    let views = watch.as_ref().and_then(|w| w.views).or(streams.as_ref().and_then(|s| s.views)).or(v.views);
+    let views = watch.as_ref().and_then(|w| w.views).or(streams.as_ref().and_then(|s| s.views)).or(v.views).filter(|n| *n > 0);
     if let Some(n) = views {
         meta.push(if v.live { fmt::watching(n) } else { fmt::views(n) });
     }
@@ -684,9 +781,23 @@ fn fill_details(ui: &Rc<Ui>, p: &Rc<Player>) {
             meta.push(age);
         }
     }
-    if !meta.is_empty() {
-        pad.append(&gtk::Label::builder().label(meta.join(" · ")).xalign(0.0).wrap(true).css_classes(["card-subtitle"]).build());
+    let desc = streams.as_ref().map(|s| s.description.clone()).filter(|d| !d.is_empty()).or_else(|| watch.as_ref().map(|w| w.description.clone())).unwrap_or_default();
+    let mut chapters = watch.as_ref().map(|w| w.chapters.clone()).unwrap_or_default();
+    if chapters.is_empty() {
+        chapters = crate::yt::watch::chapters_from_description(&desc);
     }
+    let meta_markup = format!("{}  <b>{}</b>", glib::markup_escape_text(&meta.join(" · ")), glib::markup_escape_text(t("...more")));
+    head.append(&gtk::Label::builder().label(meta_markup).use_markup(true).xalign(0.0).wrap(true).width_chars(1).css_classes(["card-subtitle"]).build());
+    let head_b = gtk::Button::builder().child(&head).css_classes(["card-button", "watch-head"]).build();
+    {
+        let (w, pw, title, meta, desc, chapters) = (win.clone(), Rc::downgrade(p), title.clone(), meta.join(" · "), desc.clone(), chapters.clone());
+        head_b.connect_clicked(move |_| {
+            if let Some(p) = pw.upgrade() {
+                description_sheet(&w, &p, &title, &meta, &desc, &chapters);
+            }
+        });
+    }
+    pad.append(&head_b);
     // Actions.
     let actions = gtk::Box::new(gtk::Orientation::Horizontal, 8);
     let votes = p.votes.borrow().clone();
@@ -788,7 +899,7 @@ fn fill_details(ui: &Rc<Ui>, p: &Rc<Player>) {
     let (w, url) = (win.clone(), v.watch_url());
     web.connect_clicked(move |_| widgets::open_url(&w, &url));
     actions.append(&web);
-    pad.append(&gtk::ScrolledWindow::builder().vscrollbar_policy(gtk::PolicyType::Never).hscrollbar_policy(gtk::PolicyType::External).child(&actions).build());
+    pad.append(&widgets::hrail(&actions));
     // The channel.
     let (cid, cname) = (watch.as_ref().map(|w| w.channel_id.clone()).filter(|c| !c.is_empty()).unwrap_or(v.channel_id.clone()), watch.as_ref().map(|w| w.channel.clone()).filter(|c| !c.is_empty()).unwrap_or(v.channel.clone()));
     if !cid.is_empty() {
@@ -810,63 +921,6 @@ fn fill_details(ui: &Rc<Ui>, p: &Rc<Player>) {
         line.append(&chb);
         line.append(&cards::subscribe_button(&cid, &cname, avatar, true));
         pad.append(&line);
-    }
-    // The description.
-    let desc = streams.as_ref().map(|s| s.description.clone()).filter(|d| !d.is_empty()).or_else(|| watch.as_ref().map(|w| w.description.clone())).unwrap_or_default();
-    if !desc.is_empty() {
-        let card = gtk::Box::new(gtk::Orientation::Vertical, 6);
-        card.add_css_class("ctrl-card");
-        let l = gtk::Label::builder().use_markup(true).label(description_markup(&desc)).xalign(0.0).wrap(true).wrap_mode(gtk::pango::WrapMode::WordChar).lines(4).ellipsize(gtk::pango::EllipsizeMode::End).build();
-        let (w, pw) = (win.clone(), Rc::downgrade(p));
-        l.connect_activate_link(move |_, uri| {
-            if let Some(s) = uri.strip_prefix("tubectrl-time:") {
-                if let (Some(p), Ok(secs)) = (pw.upgrade(), s.parse::<i64>()) {
-                    p.seek_to(secs * 1000);
-                }
-            } else if let Some(q) = uri.strip_prefix("tubectrl-search:") {
-                crate::ui::search::open(&w, Some(q));
-            } else if crate::yt::links::parse(uri).is_some() {
-                crate::ui::open_link(&w, uri);
-            } else {
-                widgets::open_url(&w, uri);
-            }
-            glib::Propagation::Stop
-        });
-        card.append(&l);
-        let more = gtk::Button::builder().label(t("Show more")).css_classes(["flat"]).halign(gtk::Align::Start).build();
-        let l2 = l.clone();
-        more.connect_clicked(move |b| {
-            let expanded = l2.lines() < 0;
-            l2.set_lines(if expanded { 4 } else { -1 });
-            l2.set_ellipsize(if expanded { gtk::pango::EllipsizeMode::End } else { gtk::pango::EllipsizeMode::None });
-            b.set_label(if expanded { t("Show more") } else { t("Show less") });
-        });
-        card.append(&more);
-        pad.append(&card);
-    }
-    // Chapters.
-    let mut chapters = watch.as_ref().map(|w| w.chapters.clone()).unwrap_or_default();
-    if chapters.is_empty() {
-        chapters = crate::yt::watch::chapters_from_description(&desc);
-    }
-    if !chapters.is_empty() {
-        pad.append(&widgets::label(t("Chapters")));
-        let rail = gtk::Box::new(gtk::Orientation::Horizontal, 8);
-        for c in chapters {
-            let b = gtk::Button::builder().css_classes(["chapter-chip"]).build();
-            let col = gtk::Box::new(gtk::Orientation::Vertical, 2);
-            col.append(&gtk::Label::builder().label(fmt::clock(c.start_ms)).xalign(0.0).css_classes(["accent-text", "numeric", "caption"]).build());
-            col.append(&gtk::Label::builder().label(&c.title).xalign(0.0).max_width_chars(18).ellipsize(gtk::pango::EllipsizeMode::End).build());
-            b.set_child(Some(&col));
-            let pw = Rc::downgrade(p);
-            b.connect_clicked(move |_| {
-                if let Some(p) = pw.upgrade() {
-                    p.seek_to(c.start_ms);
-                }
-            });
-            rail.append(&b);
-        }
-        pad.append(&gtk::ScrolledWindow::builder().vscrollbar_policy(gtk::PolicyType::Never).hscrollbar_policy(gtk::PolicyType::External).child(&rail).build());
     }
     // Comments.
     if let Some(w) = watch.as_ref() {
@@ -927,6 +981,68 @@ fn fill_details(ui: &Rc<Ui>, p: &Rc<Player>) {
             body.append(&l);
         }
     }
+}
+
+/// The description sheet (YouTube's "...more"): title, views and date, the whole description with
+/// clickable links, times and hashtags, and the chapters (a tap seeks there).
+fn description_sheet(win: &Window, p: &Rc<Player>, title: &str, meta: &str, desc: &str, chapters: &[crate::yt::models::Chapter]) {
+    let content = gtk::Box::new(gtk::Orientation::Vertical, 12);
+    content.append(&gtk::Label::builder().label(title).xalign(0.0).wrap(true).wrap_mode(gtk::pango::WrapMode::WordChar).width_chars(1).css_classes(["watch-title"]).build());
+    if !meta.is_empty() {
+        content.append(&gtk::Label::builder().label(meta).xalign(0.0).wrap(true).width_chars(1).css_classes(["card-subtitle"]).build());
+    }
+    let dialog: Rc<RefCell<Option<adw::Dialog>>> = Rc::new(RefCell::new(None));
+    if !desc.is_empty() {
+        let card = gtk::Box::new(gtk::Orientation::Vertical, 6);
+        card.add_css_class("ctrl-card");
+        let l = gtk::Label::builder().use_markup(true).label(description_markup(desc)).xalign(0.0).wrap(true).wrap_mode(gtk::pango::WrapMode::WordChar).width_chars(1).build();
+        let (w, pw, d) = (win.clone(), Rc::downgrade(p), dialog.clone());
+        l.connect_activate_link(move |_, uri| {
+            let close = || {
+                if let Some(d) = d.borrow().as_ref() {
+                    d.close();
+                }
+            };
+            if let Some(s) = uri.strip_prefix("tubectrl-time:") {
+                if let (Some(p), Ok(secs)) = (pw.upgrade(), s.parse::<i64>()) {
+                    p.seek_to(secs * 1000);
+                }
+                close();
+            } else if let Some(q) = uri.strip_prefix("tubectrl-search:") {
+                close();
+                crate::ui::search::open(&w, Some(q));
+            } else if crate::yt::links::parse(uri).is_some() {
+                close();
+                crate::ui::open_link(&w, uri);
+            } else {
+                widgets::open_url(&w, uri);
+            }
+            glib::Propagation::Stop
+        });
+        card.append(&l);
+        content.append(&card);
+    }
+    if !chapters.is_empty() {
+        content.append(&widgets::label(t("Chapters")));
+        let list = gtk::ListBox::builder().selection_mode(gtk::SelectionMode::None).css_classes(["boxed-list"]).build();
+        for c in chapters {
+            let r = adw::ActionRow::builder().title(glib::markup_escape_text(&c.title)).activatable(true).build();
+            r.add_prefix(&gtk::Label::builder().label(fmt::clock(c.start_ms)).css_classes(["accent-text", "numeric"]).build());
+            let (pw, d, ms) = (Rc::downgrade(p), dialog.clone(), c.start_ms);
+            r.connect_activated(move |_| {
+                if let Some(p) = pw.upgrade() {
+                    p.seek_to(ms);
+                }
+                if let Some(d) = d.borrow().as_ref() {
+                    d.close();
+                }
+            });
+            list.append(&r);
+        }
+        content.append(&list);
+    }
+    let d = sheet(win, t("Description"), &content);
+    dialog.replace(Some(d));
 }
 
 fn sheet(win: &Window, title: &str, content: &gtk::Box) -> adw::Dialog {

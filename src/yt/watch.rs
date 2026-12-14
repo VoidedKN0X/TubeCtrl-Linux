@@ -38,7 +38,8 @@ pub fn parse(v: &Value) -> WatchInfo {
     let mut w = WatchInfo { my_rating: super::me::rating_in(v), ..Default::default() };
     if let Some(p) = find(v, "videoPrimaryInfoRenderer") {
         w.title = field(p, "title");
-        w.views = p.pointer("/viewCount/videoViewCountRenderer/originalViewCount").and_then(Value::as_str).and_then(|s| s.parse().ok()).or_else(|| p.pointer("/viewCount/videoViewCountRenderer/viewCount").map(text).as_deref().and_then(parse_count));
+        // originalViewCount is "0" on some videos now: then the text ("1,234,567 views").
+        w.views = p.pointer("/viewCount/videoViewCountRenderer/originalViewCount").and_then(Value::as_str).and_then(|s| s.parse().ok()).filter(|n: &u64| *n > 0).or_else(|| p.pointer("/viewCount/videoViewCountRenderer/viewCount").map(text).as_deref().and_then(parse_count));
         w.date = field(p, "dateText");
     }
     if let Some(s) = find(v, "videoSecondaryInfoRenderer") {

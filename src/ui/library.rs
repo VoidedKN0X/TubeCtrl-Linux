@@ -18,7 +18,8 @@ fn rail(win: &Window, videos: &[Video]) -> gtk::ScrolledWindow {
     for v in videos {
         let card = gtk::Box::new(gtk::Orientation::Vertical, 6);
         card.set_size_request(168, -1);
-        let (thumb, _) = cards::thumbnail(v, 168, 94);
+        card.add_css_class("rail-card");
+        let (thumb, _) = cards::thumbnail(win, v, cards::Thumb::Row(168));
         card.append(&thumb);
         card.append(&gtk::Label::builder().label(&v.title).xalign(0.0).wrap(true).lines(2).ellipsize(gtk::pango::EllipsizeMode::End).max_width_chars(16).css_classes(["row-title"]).build());
         card.append(&gtk::Label::builder().label(&v.channel).xalign(0.0).ellipsize(gtk::pango::EllipsizeMode::End).max_width_chars(16).css_classes(["card-subtitle"]).build());
@@ -31,7 +32,7 @@ fn rail(win: &Window, videos: &[Video]) -> gtk::ScrolledWindow {
         btn.add_controller(lp);
         b.append(&btn);
     }
-    gtk::ScrolledWindow::builder().vscrollbar_policy(gtk::PolicyType::Never).hscrollbar_policy(gtk::PolicyType::External).child(&b).build()
+    crate::ui::widgets::hrail(&b)
 }
 
 fn fill(win: &Window, body: &gtk::Box) {

@@ -38,17 +38,20 @@ fn build(win: &Window) -> Rc<Mini> {
     row.set_margin_top(8);
     row.set_margin_bottom(8);
     let vid = gtk::Overlay::builder().css_classes(["mini-video"]).overflow(gtk::Overflow::Hidden).build();
-    vid.set_size_request(96, 54);
     let art = gtk::Picture::builder().content_fit(gtk::ContentFit::Cover).build();
     let picture = gtk::Picture::builder().content_fit(gtk::ContentFit::Contain).build();
     vid.set_child(Some(&art));
     vid.add_overlay(&picture);
-    row.append(&vid);
+    // Exactly 100×56 (16:9): the video's own size never widens the bar.
+    let vid_box = crate::ui::aspect::Aspect::new(&vid, 16.0 / 9.0, 100);
+    vid_box.set_valign(gtk::Align::Center);
+    row.append(&vid_box);
     let text = gtk::Box::new(gtk::Orientation::Vertical, 2);
     text.set_hexpand(true);
     text.set_valign(gtk::Align::Center);
-    let title = gtk::Label::builder().xalign(0.0).ellipsize(gtk::pango::EllipsizeMode::End).css_classes(["row-title"]).build();
-    let channel = gtk::Label::builder().xalign(0.0).ellipsize(gtk::pango::EllipsizeMode::End).css_classes(["card-subtitle"]).build();
+    // Titles shrink to "…" rather than widen the bar, in any language.
+    let title = gtk::Label::builder().xalign(0.0).ellipsize(gtk::pango::EllipsizeMode::End).width_chars(1).max_width_chars(1).hexpand(true).css_classes(["row-title"]).build();
+    let channel = gtk::Label::builder().xalign(0.0).ellipsize(gtk::pango::EllipsizeMode::End).width_chars(1).max_width_chars(1).hexpand(true).css_classes(["card-subtitle"]).build();
     text.append(&title);
     text.append(&channel);
     row.append(&text);
@@ -80,6 +83,19 @@ fn build(win: &Window) -> Rc<Mini> {
         }
     });
     root.add_controller(tap);
+    // A swipe down closes it (and stops), like YouTube's.
+    let drag = gtk::GestureDrag::new();
+    drag.connect_drag_update(|g, dx, dy| {
+        if dy > 24.0 && dy > dx.abs() * 1.5 {
+            g.set_state(gtk::EventSequenceState::Claimed);
+        }
+    });
+    drag.connect_drag_end(|_, dx, dy| {
+        if dy > 48.0 && dy > dx.abs() * 1.5 {
+            super::stop();
+        }
+    });
+    root.add_controller(drag);
     Rc::new(Mini { root, picture, art, title, channel, play, progress })
 }
 

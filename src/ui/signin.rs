@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
-//! Signing in with Google (optional): Google's own sign-in page in a browser view, or a code
-//! entered on another device (the YouTube TV app's sign-in). See data/account.rs.
+//! Signing in with Google (optional): in your web browser (email, password and 2-step verification
+//! as usual; TubeCtrl then copies the YouTube session from it, see data/browser_cookies.rs), with a code entered on another device (the YouTube TV app's sign-in),
+//! or Google's page in a browser view inside TubeCtrl (Google often refuses that one with "This
+//! browser or app may not be secure"). See data/account.rs.
 
 #[cfg(feature = "webview")]
 use std::cell::Cell;
@@ -32,11 +34,24 @@ pub fn open(win: &Window) {
     intro.set_margin_start(20);
     intro.set_margin_end(20);
     body.append(&intro);
-    let g = Group::new(None).with_footer(t("TubeCtrl never sees your password: you type it on Google's own page. What it gets (the YouTube session cookies, or a TV sign-in token) is kept in this phone's keyring and deleted when you sign out. Google may ask you to confirm the sign-in on another device, and may refuse sign-ins from apps it doesn't know; YouTube's terms don't allow third-party apps, so use this at your own risk."));
+    let g = Group::new(None).with_footer(t("TubeCtrl never sees your password: you type it on Google's own page. What it gets (the YouTube session cookies, or a TV sign-in token) is kept in this phone's keyring and deleted when you sign out. YouTube's terms don't allow third-party apps, so use this at your own risk."));
     let w = win.clone();
-    g.add(&widgets::nav_row(t("Sign in with Google"), Some(t("Google's sign-in page, in TubeCtrl")), Some("web-browser-symbolic"), move || browser(&w)));
+    let def = crate::data::browser_cookies::default_app();
+    match crate::data::browser_cookies::default_browser() {
+        Some(b) => {
+            let sub = f("{a0}, your default browser: email, password and 2-step verification as usual. Recommended", &[("a0", &b.name)]);
+            g.add(&widgets::nav_row(t("Sign in with your browser"), Some(&sub), Some("web-browser-symbolic"), move || browser_signin(&w, b.clone())));
+        }
+        None => {
+            let name = def.map(|a| a.display_name().to_string()).unwrap_or_else(|| t("none").to_string());
+            let sub = f("TubeCtrl can't take the sign-in from your default browser ({a0}). Pick another installed browser", &[("a0", &name)]);
+            g.add(&widgets::nav_row(t("Sign in with your browser"), Some(&sub), Some("web-browser-symbolic"), move || pick_browser(&w)));
+        }
+    }
     let w = win.clone();
     g.add(&widgets::nav_row(t("Sign in with a code"), Some(t("Enter a code at google.com/device on another phone or computer (the YouTube TV app's sign-in)")), Some("dialog-password-symbolic"), move || code(&w)));
+    let w = win.clone();
+    g.add(&widgets::nav_row(t("Google's page in TubeCtrl"), Some(t("Google often refuses this one (\"This browser or app may not be secure\")")), Some("dialog-warning-symbolic"), move || browser(&w)));
     body.append(&g.root);
     let (page, _) = widgets::page(t("Sign in"), &widgets::scroll(&body));
     page.set_tag(Some("signin"));
@@ -132,6 +147,111 @@ pub fn browser(win: &Window) {
     });
     view.load_uri(SIGNIN_URL);
     win.push(&page);
+}
+
+/// The default browser isn't one TubeCtrl can read: the supported ones that are installed.
+fn pick_browser(win: &Window) {
+    let list = crate::data::browser_cookies::installed();
+    if list.is_empty() {
+        win.toast(t("No supported browser is installed (Firefox, LibreWolf, Chromium, Brave, …): sign in with a code instead"));
+        return;
+    }
+    let options: Vec<(usize, String)> = list.iter().enumerate().map(|(i, b)| (i, b.name.clone())).collect();
+    let w = win.clone();
+    widgets::choose(win, t("Sign in with your browser"), Some(t("TubeCtrl can take the sign-in from these browsers.")), options, None, move |i| browser_signin(&w, list[i].clone()));
+}
+
+/// Sign in in the browser, then TubeCtrl copies the YouTube session from its profile while it is
+/// still open (some browsers delete cookies when they close). Checks every 2 s; Done checks now.
+pub fn browser_signin(win: &Window, b: crate::data::browser_cookies::Browser) {
+    use crate::data::browser_cookies as bc;
+    let body = widgets::column();
+    let col = gtk::Box::new(gtk::Orientation::Vertical, 14);
+    col.set_margin_start(20);
+    col.set_margin_end(20);
+    let name = b.name.clone();
+    let steps = [
+        f("1. Tap Open {a0}. Google's sign-in page opens there.", &[("a0", &name)]),
+        f("2. Sign in as usual: email, password and 2-step verification. Wait until YouTube has opened in {a0}.", &[("a0", &name)]),
+        f("3. Come back to TubeCtrl, leaving {a0} open. TubeCtrl notices the sign-in by itself (or tap Done).", &[("a0", &name)]),
+        f("4. Then you can close {a0}: TubeCtrl keeps its own copy of the sign-in in the keyring. It reads only the browser's youtube.com cookies, nothing else.", &[("a0", &name)]),
+    ];
+    for s in &steps {
+        col.append(&widgets::text(s, &[]));
+    }
+    let status = widgets::text(&f("Waiting for you to sign in in {a0}…", &[("a0", &name)]), &["dim-label"]);
+    let open_b = widgets::cta(&f("Open {a0}", &[("a0", &name)]), Some("web-browser-symbolic"), {
+        let (w, b) = (win.clone(), b.clone());
+        move |_| {
+            crate::ui::lock::expect_return();
+            if !bc::open_signin(&b) {
+                w.toast(&f("Couldn't start {a0}", &[("a0", &b.name)]));
+            }
+        }
+    });
+    col.append(&open_b);
+    let done_b = gtk::Button::builder().label(t("Done")).css_classes(["pill"]).halign(gtk::Align::Center).build();
+    col.append(&done_b);
+    col.append(&status);
+    body.append(&col);
+    let (page, _) = widgets::page(t("Sign in with your browser"), &widgets::scroll(&body));
+    page.set_tag(Some("signin-browser-cookies"));
+    win.push(&page);
+    let found = std::rc::Rc::new(std::cell::Cell::new(false));
+    let busy = std::rc::Rc::new(std::cell::Cell::new(false));
+    // One check: copies the cookies (off the main thread), signs in when they hold a session.
+    let check = {
+        let (w, status, found, page, b) = (win.clone(), status.clone(), found.clone(), page.clone(), b.clone());
+        std::rc::Rc::new(move |by_hand: bool| {
+            if busy.replace(true) {
+                return;
+            }
+            let (w, status, found, page, b, busy) = (w.clone(), status.clone(), found.clone(), page.clone(), b.clone(), busy.clone());
+            crate::rt::spawn_local(async move {
+                let b2 = b.clone();
+                let r = crate::rt::run(async move { tokio::task::spawn_blocking(move || bc::find_session(&b2)).await.ok().flatten() }).await;
+                busy.set(false);
+                if found.get() || page.parent().is_none() {
+                    return;
+                }
+                match r {
+                    Some(a) => {
+                        found.set(true);
+                        tracing::info!("sign-in: youtube.com session copied from {}", b.id);
+                        status.set_label(&f("Signed in in {a0}: you can close it now.", &[("a0", &b.name)]));
+                        w.pop();
+                        finish(&w, a);
+                    }
+                    None if by_hand => {
+                        let msg = if bc::has_profile(&b) { f("No YouTube sign-in in {a0} yet. Sign in there and wait until youtube.com has opened, with {a0} still open.", &[("a0", &b.name)]) } else { f("{a0} hasn't been started on this phone yet: tap Open {a0}.", &[("a0", &b.name)]) };
+                        status.set_label(&msg);
+                    }
+                    None => {}
+                }
+            });
+        })
+    };
+    let c2 = check.clone();
+    done_b.connect_clicked(move |_| c2(true));
+    let (page2, found2) = (page.clone(), found.clone());
+    gtk::glib::timeout_add_seconds_local(2, move || {
+        if found2.get() || page2.parent().is_none() {
+            return gtk::glib::ControlFlow::Break;
+        }
+        if page2.is_mapped() {
+            check(false);
+        }
+        gtk::glib::ControlFlow::Continue
+    });
+}
+
+/// Opens the browser sign-in for the default browser (TUBECTRL_PAGE=signin-browser-cookies), or
+/// the choice of installed ones.
+pub fn browser_default(win: &Window) {
+    match crate::data::browser_cookies::default_browser() {
+        Some(b) => browser_signin(win, b),
+        None => pick_browser(win),
+    }
 }
 
 /// The TV app's sign-in: a code to enter at google.com/device elsewhere.

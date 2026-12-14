@@ -26,16 +26,37 @@ pub struct Video {
 }
 
 impl Video {
-    /// The picture: YouTube's own address for this video (medium size).
+    /// The picture: YouTube's own address for this video (medium size, 320×180; small places).
     pub fn thumb_url(&self) -> String {
         if let Some(t) = &self.thumbnail {
             return t.clone();
         }
         format!("https://i.ytimg.com/vi/{}/mqdefault.jpg", self.id)
     }
-    /// A bigger picture (16:9, 1280 wide when there is one).
+    /// A bigger picture that every video has (480×360; the lock screen's media controls).
     pub fn thumb_large(&self) -> String {
         format!("https://i.ytimg.com/vi/{}/hqdefault.jpg", self.id)
+    }
+    /// The pictures to try, best first, for a thumbnail `px` device pixels wide (logical width ×
+    /// scale): never smaller than that when YouTube has one that big, so nothing is upscaled.
+    /// i.ytimg.com: hq720 1280×720 (16:9; missing for some old or low-resolution videos),
+    /// sddefault 640×480 and hqdefault 480×360 (4:3 with black bars above and below: cropping them
+    /// to 16:9, as ContentFit::Cover in a 16:9 box does, leaves exactly the picture),
+    /// mqdefault 320×180, and for Shorts oar2 (9:16).
+    pub fn thumb_chain(&self, px: i32, vertical: bool) -> Vec<String> {
+        let mut out = vec![];
+        if let Some(t) = &self.thumbnail {
+            out.push(t.clone());
+        }
+        let base = format!("https://i.ytimg.com/vi/{}/", self.id);
+        if vertical {
+            out.push(format!("{base}oar2.jpg"));
+        }
+        let sizes: &[&str] = if px > 480 { &["hq720", "sddefault", "hqdefault", "mqdefault"] } else if px > 320 { &["hqdefault", "hq720", "mqdefault"] } else { &["mqdefault", "hqdefault"] };
+        for s in sizes {
+            out.push(format!("{base}{s}.jpg"));
+        }
+        out
     }
     pub fn watch_url(&self) -> String {
         if self.short { format!("https://www.youtube.com/shorts/{}", self.id) } else { format!("https://www.youtube.com/watch?v={}", self.id) }

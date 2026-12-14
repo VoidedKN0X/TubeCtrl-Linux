@@ -150,6 +150,7 @@ pub fn restore(win: &Window) {
                 prefs::save(&p);
                 crate::theme::apply(&p.theme);
                 crate::theme::set_options(p.wallpaper_colour, p.reduce_transparency);
+                crate::ui::blurbar::set_enabled(!p.reduce_transparency);
                 w2.toast(t("Settings restored"));
                 w2.pop();
                 crate::ui::settings::open(&w2);

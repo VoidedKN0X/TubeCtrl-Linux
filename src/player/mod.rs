@@ -273,6 +273,30 @@ pub fn enqueue(win: &Window, v: &Video, next: bool) {
     }
 }
 
+/// Pauses what plays (the window went away or the screen locked, without Background playback).
+pub fn pause_for_background() {
+    if let Some(p) = active() {
+        if p.state().play_when_ready {
+            tracing::info!("pause: no background playback");
+            p.set_playing(false);
+        }
+    }
+}
+
+/// Without Background playback, locking the screen pauses (Phosh's org.gnome.ScreenSaver says
+/// when it locks; the window isn't told).
+pub fn pause_on_screen_lock() {
+    use gtk::gio;
+    let Ok(conn) = gio::bus_get_sync(gio::BusType::Session, gio::Cancellable::NONE) else { return };
+    #[allow(deprecated)]
+    let _ = conn.signal_subscribe(None, Some("org.gnome.ScreenSaver"), Some("ActiveChanged"), Some("/org/gnome/ScreenSaver"), None, gio::DBusSignalFlags::NONE, |_, _, _, _, _, params| {
+        let locked = params.get::<(bool,)>().map(|(b,)| b).unwrap_or(false);
+        if locked && !prefs::load().background_play {
+            pause_for_background();
+        }
+    });
+}
+
 /// Stops and forgets what plays (the mini player's ×, Stop on the lock screen).
 pub fn stop() {
     if let Some(p) = active() {

@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
+pub mod aspect;
 pub mod backup;
+pub mod blurbar;
 pub mod cards;
 pub mod channel;
 pub mod comments;
@@ -60,6 +62,7 @@ pub fn open_target(win: &Window, target: &str) {
         "you" => you::open(win),
         "signin" => signin::open(win),
         "signin-browser" => signin::browser(win),
+        "signin-browser-cookies" => signin::browser_default(win),
         "signin-code" => signin::code(win),
         "settings" => settings::open(win),
         "sponsorblock" => sb_settings::open(win),

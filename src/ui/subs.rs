@@ -91,7 +91,7 @@ fn channels_row(win: &Window) -> gtk::Widget {
     let w = win.clone();
     all.connect_clicked(move |_| manage(&w));
     b.append(&all);
-    gtk::ScrolledWindow::builder().vscrollbar_policy(gtk::PolicyType::Never).hscrollbar_policy(gtk::PolicyType::External).child(&b).build().upcast()
+    crate::ui::widgets::hrail(&b).upcast()
 }
 
 /// The account's channels along the top (loaded in the background).
@@ -114,7 +114,7 @@ fn account_channels_row(win: &Window) -> gtk::Widget {
             b2.append(&btn);
         }
     });
-    gtk::ScrolledWindow::builder().vscrollbar_policy(gtk::PolicyType::Never).hscrollbar_policy(gtk::PolicyType::External).child(&b).build().upcast()
+    crate::ui::widgets::hrail(&b).upcast()
 }
 
 fn empty(win: &Window) -> gtk::Widget {
@@ -157,8 +157,6 @@ pub fn tab(win: &Window) -> gtk::Widget {
                 return widgets::empty("tube-subscriptions-symbolic", t("No videos"), Some(t("Nothing new from your channels."))).upcast();
             }
             let l = cards::video_list(&w, &list, true, |_| Ctx::Plain);
-            l.set_margin_start(20);
-            l.set_margin_end(20);
             l.set_margin_bottom(widgets::BOTTOM_CLEARANCE);
             widgets::scroll(&l).upcast()
         })
@@ -185,8 +183,6 @@ pub fn tab(win: &Window) -> gtk::Widget {
                 let w2 = w.clone();
                 let loader = widgets::Loader::new(crate::yt::me::subscriptions_feed, move |page| {
                     let e = cards::Endless::new(&w2, None, page, true, |tok| async move { crate::yt::me::more(&tok).await });
-                    e.list.set_margin_start(20);
-                    e.list.set_margin_end(20);
                     e.widget().upcast()
                 });
                 set_content(loader.stack.upcast_ref());

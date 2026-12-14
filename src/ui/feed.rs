@@ -96,7 +96,8 @@ fn rail(win: &Window, videos: &[Video]) -> gtk::ScrolledWindow {
     for v in videos {
         let card = gtk::Box::new(gtk::Orientation::Vertical, 6);
         card.set_size_request(200, -1);
-        let (thumb, _) = cards::thumbnail(v, 200, 112);
+        card.add_css_class("rail-card");
+        let (thumb, _) = cards::thumbnail(win, v, cards::Thumb::Row(200));
         card.append(&thumb);
         card.append(&gtk::Label::builder().label(&v.title).xalign(0.0).wrap(true).lines(2).ellipsize(gtk::pango::EllipsizeMode::End).max_width_chars(20).css_classes(["row-title"]).build());
         let btn = gtk::Button::builder().child(&card).css_classes(["card-button"]).valign(gtk::Align::Start).build();
@@ -104,14 +105,12 @@ fn rail(win: &Window, videos: &[Video]) -> gtk::ScrolledWindow {
         btn.connect_clicked(move |_| crate::player::play(&w, &v, None));
         b.append(&btn);
     }
-    gtk::ScrolledWindow::builder().vscrollbar_policy(gtk::PolicyType::Never).hscrollbar_policy(gtk::PolicyType::External).child(&b).build()
+    crate::ui::widgets::hrail(&b)
 }
 
 fn cards_box(win: &Window, videos: &[Video]) -> gtk::Box {
-    let l = cards::video_list(win, videos, true, |_| Ctx::Plain);
-    l.set_margin_start(20);
-    l.set_margin_end(20);
-    l
+    // Edge to edge, like YouTube's feed (the cards keep their text off the edges themselves).
+    cards::video_list(win, videos, true, |_| Ctx::Plain)
 }
 
 fn show(win: &Window, d: &HomeData, chip: &str) -> gtk::Widget {

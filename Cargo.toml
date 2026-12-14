@@ -32,7 +32,11 @@ webkit6 = { version = "0.6.1", features = ["v2_50"], optional = true }
 hmac = "0.12"
 pbkdf2 = { version = "0.12", default-features = false, features = ["hmac"] }
 hex = "0.4"
+# Reading the sign-in cookies from LibreWolf's cookies.sqlite (the system libsqlite3, no bundled copy).
+rusqlite = { version = "0.37", default-features = false }
 aes-gcm = "0.10"
+# Chromium-family cookie values (AES-128-CBC, as yt-dlp decrypts them).
+aes = "0.8"
 oo7 = { version = "0.7", default-features = false, features = ["tokio", "native_crypto"] }
 gst = { package = "gstreamer", version = "0.25", features = ["v1_24"] }
 tracing = "0.1"

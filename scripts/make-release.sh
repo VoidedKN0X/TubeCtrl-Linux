@@ -14,7 +14,7 @@ cat > "$R/install.sh" <<'INST'
 # Installs TubeCtrl for the current user (no root). Run on the phone:  sh install.sh
 # Needs GTK, libadwaita, the keyring (app lock) and GStreamer with its good, bad (DASH, HLS) and
 # libav plugins and the GTK 4 video sink (most are on Phosh already):
-#   sudo apk add gtk4.0 libadwaita gnome-keyring gst-plugins-good gst-plugins-bad gst-libav gst-plugins-rs-gtk4 gst-plugins-rs-dav1d
+#   sudo apk add gtk4.0 libadwaita gnome-keyring gst-plugins-good gst-plugins-bad gst-libav gst-plugins-rs-gtk4 gst-plugins-rs-dav1d sqlite-libs webkit2gtk-6.0
 set -eu
 cd "$(dirname "$0")"
 mkdir -p ~/.local/bin ~/.local/share/applications ~/.local/share/icons/hicolor/256x256/apps

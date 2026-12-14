@@ -85,10 +85,12 @@ fn fill(win: &Window, body: &gtk::Box) {
     g.add(&widgets::switch_row(t("Colour from wallpaper"), Some(t("Use your wallpaper's colour as the accent instead of this app's own")), Some("preferences-color-symbolic"), s.wallpaper_colour, |on| {
         let p = prefs::update(|p| p.wallpaper_colour = on);
         crate::theme::set_options(p.wallpaper_colour, p.reduce_transparency);
+        crate::ui::blurbar::set_enabled(!p.reduce_transparency);
     }));
     g.add(&widgets::switch_row(t("Reduce transparency"), Some(t("Solid panels instead of glass, nothing blurred")), Some("view-reveal-symbolic"), s.reduce_transparency, |on| {
         let p = prefs::update(|p| p.reduce_transparency = on);
         crate::theme::set_options(p.wallpaper_colour, p.reduce_transparency);
+        crate::ui::blurbar::set_enabled(!p.reduce_transparency);
     }));
     body.append(&g.root);
 
@@ -103,7 +105,12 @@ fn fill(win: &Window, body: &gtk::Box) {
     g.add(&widgets::choice_row(win, t("Video codec"), Some("video-x-generic-symbolic"), codecs, s.codec.clone(), |v| update(|p| p.codec = v)));
     let speeds: Vec<(i32, String)> = prefs::SPEEDS.iter().map(|x| ((x * 100.0) as i32, if (*x - 1.0).abs() < 0.01 { t("Normal").to_string() } else { format!("{x}×") })).collect();
     g.add(&widgets::choice_row(win, t("Default speed"), Some("media-seek-forward-symbolic"), speeds, (s.default_speed * 100.0) as i32, |v| update(|p| p.default_speed = v as f64 / 100.0)));
-    g.add(&widgets::switch_row(t("Background playback"), Some(t("Keeps playing with the screen off or TubeCtrl closed, with controls on the lock screen")), Some("audio-headphones-symbolic"), s.background_play, |v| update(|p| p.background_play = v)));
+    g.add(&widgets::switch_row(t("Background playback"), Some(t("Keeps playing with the screen off or TubeCtrl closed, with controls on the lock screen")), Some("audio-headphones-symbolic"), s.background_play, |v| {
+        update(|p| {
+            p.background_play = v;
+            p.background_play_chosen = true;
+        })
+    }));
     g.add(&widgets::switch_row(t("Start as sound only"), Some(t("New videos start without the picture")), Some("audio-x-generic-symbolic"), s.audio_only, |v| update(|p| p.audio_only = v)));
     g.add(&widgets::switch_row(t("Autoplay"), Some(t("Plays the next video in the queue, or a related one, when one ends")), Some("media-playlist-consecutive-symbolic"), s.autoplay_next, |v| update(|p| p.autoplay_next = v)));
     g.add(&widgets::switch_row(t("Resume where you left off"), None, Some("media-playback-start-symbolic"), s.resume, |v| update(|p| p.resume = v)));

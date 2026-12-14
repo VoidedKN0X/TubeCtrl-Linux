@@ -47,15 +47,14 @@ impl Window {
             .height_request(294)
             .content(&overlay)
             .build();
-        // While something plays (background playback), closing the window keeps
-        // them going; the lock screen's media controls stay.
+        // Closing the window stops playback and quits, unless Background playback is on (then it
+        // keeps playing, with the lock screen's media controls) or new-video checks keep TubeCtrl
+        // running without a window (then nothing plays).
         win.connect_close_request(|w| {
+            if !crate::data::prefs::load().background_play {
+                crate::player::stop();
+            }
             if crate::background_busy() {
-                if !crate::data::prefs::load().background_play {
-                    if let Some(p) = crate::player::active() {
-                        p.set_playing(false);
-                    }
-                }
                 w.set_visible(false);
                 crate::ui::lock::on_background();
                 gtk::glib::Propagation::Stop
@@ -74,7 +73,98 @@ impl Window {
                 crate::ui::lock::on_background();
             }
         });
-        win.connect_visible_notify(|w| crate::set_foreground(w.is_visible()));
+        win.connect_visible_notify(|w| {
+            crate::set_foreground(w.is_visible());
+            // Hidden without Background playback: pause.
+            if !w.is_visible() && !crate::data::prefs::load().background_play {
+                crate::player::pause_for_background();
+            }
+        });
+        crate::player::pause_on_screen_lock();
+        // Sideways lists swipe by finger inside vertical pages (widgets::hrail).
+        crate::ui::widgets::install_hswipe(&win);
+        // TUBECTRL_WIDTHS=8 (test mode): every 8 s, prints the window's width and every shown widget
+        // that sticks out past its right edge (or asks for more width than the window has).
+        if crate::test_mode() {
+            if let Some(secs) = std::env::var("TUBECTRL_WIDTHS").ok().and_then(|v| v.parse::<u32>().ok()) {
+                let ww = win.downgrade();
+                gtk::glib::timeout_add_seconds_local(secs, move || {
+                    let Some(win) = ww.upgrade() else { return gtk::glib::ControlFlow::Break };
+                    let width = win.width() as f32;
+                    let (min, _, _, _) = win.measure(gtk::Orientation::Horizontal, -1);
+                    let mut bad = 0;
+                    fn walk(w: &gtk::Widget, win: &adw::ApplicationWindow, width: f32, bad: &mut u32) {
+                        if !w.is_mapped() {
+                            return;
+                        }
+                        if let Some(b) = w.compute_bounds(win) {
+                            if (b.x() + b.width() > width + 1.5 || b.x() < -1.5) && !w.is::<gtk::Scrollbar>() && w.ancestor(gtk::Scrollbar::static_type()).is_none() {
+                                // Only the outermost offender of a branch (and not inside scrollers).
+                                let mut in_rail = false;
+                                let mut a = w.parent();
+                                while let Some(x) = a {
+                                    if x.has_css_class("hrail") || x.has_css_class("filter-chips") {
+                                        in_rail = true;
+                                        break;
+                                    }
+                                    a = x.parent();
+                                }
+                                if !in_rail {
+                                    *bad += 1;
+                                    eprintln!("WIDTHS: sticks out: {} {:?} x={} w={}", w.type_().name(), w.css_classes(), b.x(), b.width());
+                                    return;
+                                }
+                            }
+                        }
+                        let mut c = w.first_child();
+                        while let Some(ch) = c {
+                            walk(&ch, win, width, bad);
+                            c = ch.next_sibling();
+                        }
+                    }
+                    walk(win.upcast_ref(), &win, width, &mut bad);
+                    // And what asks for more width than the window has (the chain down to it).
+                    fn mins(w: &gtk::Widget, width: i32, depth: usize) {
+                        let mut c = w.first_child();
+                        while let Some(ch) = c {
+                            if ch.is_visible() {
+                                let (m, _, _, _) = ch.measure(gtk::Orientation::Horizontal, -1);
+                                if m > width && ch.ancestor(gtk::Viewport::static_type()).is_none() {
+                                    eprintln!("WIDTHS: asks {m}: {} {} {:?}", depth, ch.type_().name(), ch.css_classes());
+                                }
+                                if ch.is_mapped() {
+                                    mins(&ch, width, depth + 1);
+                                }
+                            }
+                            c = ch.next_sibling();
+                        }
+                    }
+                    mins(win.upcast_ref(), width as i32, 0);
+                    // Something sticks out: the widest child at each level, down from the window.
+                    if bad > 0 {
+                        let mut cur: Option<gtk::Widget> = Some(win.clone().upcast());
+                        for depth in 0..18 {
+                            let Some(w) = cur.take() else { break };
+                            let mut best: Option<(i32, gtk::Widget)> = None;
+                            let mut c = w.first_child();
+                            while let Some(ch) = c {
+                                if ch.is_mapped() {
+                                    let (m, _, _, _) = ch.measure(gtk::Orientation::Horizontal, -1);
+                                    eprintln!("WIDTHS: chain {depth} {} {:?} min={m} alloc={}", ch.type_().name(), ch.css_classes(), ch.width());
+                                    if best.as_ref().is_none_or(|(bm, _)| m > *bm) {
+                                        best = Some((m, ch.clone()));
+                                    }
+                                }
+                                c = ch.next_sibling();
+                            }
+                            cur = best.map(|(_, w)| w);
+                        }
+                    }
+                    eprintln!("WIDTHS: window {width} px, minimum {min} px, {bad} sticking out");
+                    gtk::glib::ControlFlow::Continue
+                });
+            }
+        }
         let this = Self(Rc::new(Inner { win, nav, toasts, overlay, tabs: RefCell::new(None), bottom_slot, home_slot: RefCell::new(None) }));
         CURRENT.with(|c| c.replace(Some(this.clone())));
         let w = this.clone();

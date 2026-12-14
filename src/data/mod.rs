@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 pub mod account;
+pub mod browser_cookies;
 pub mod defaults;
 pub mod import;
 pub mod keys;

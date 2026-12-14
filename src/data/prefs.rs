@@ -31,8 +31,11 @@ pub struct Prefs {
     /// "h264" (hardware decoding, up to 1080p), "av1" (software, up to 4K) or "any".
     pub codec: String,
     pub default_speed: f64,
-    /// Keep playing with the window closed or the screen off.
+    /// Keep playing with the window closed or the screen off (off unless you turned it on: closing
+    /// the window stops playback and quits, like YouTube without Premium).
     pub background_play: bool,
+    /// You set Background playback yourself (1.0.0 had it on by default: that doesn't count).
+    pub background_play_chosen: bool,
     /// Start new videos as sound only.
     pub audio_only: bool,
     pub autoplay_next: bool,
@@ -91,7 +94,8 @@ impl Default for Prefs {
             quality_mobile: 0,
             codec: "h264".into(),
             default_speed: 1.0,
-            background_play: true,
+            background_play: false,
+            background_play_chosen: false,
             audio_only: false,
             autoplay_next: true,
             resume: true,
@@ -177,7 +181,11 @@ pub fn load() -> Prefs {
 
 /// Reads the file again, without the cache (from Tokio threads).
 pub fn read_fresh() -> Prefs {
-    std::fs::read(path()).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default()
+    let mut p: Prefs = std::fs::read(path()).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
+    if !p.background_play_chosen {
+        p.background_play = false;
+    }
+    p
 }
 
 pub fn save(p: &Prefs) {

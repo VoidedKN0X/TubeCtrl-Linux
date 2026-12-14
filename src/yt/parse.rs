@@ -191,19 +191,34 @@ fn lockup(v: &Value) -> Option<Item> {
     let md = v.pointer("/metadata/lockupMetadataViewModel")?;
     let title = md.get("title").map(text).unwrap_or_default();
     // The rows of metadata: each a list of parts ("Linus Tech Tips" | "1.7M views", "1 day ago").
+    // The watch page's related videos say just "219K" with a play icon (the accessibility label has
+    // "219 thousand views") and give the channel without a link: read those too.
     let mut parts: Vec<(String, Option<String>)> = vec![];
+    let mut first_row_first: Option<String> = None;
     if let Some(rows) = md.pointer("/metadata/contentMetadataViewModel/metadataRows").and_then(Value::as_array) {
-        for r in rows {
-            for p in r.get("metadataParts").and_then(Value::as_array).into_iter().flatten() {
-                let t = p.get("text").map(text).unwrap_or_default();
+        for (ri, r) in rows.iter().enumerate() {
+            for (pi, p) in r.get("metadataParts").and_then(Value::as_array).into_iter().flatten().enumerate() {
+                let mut t = p.get("text").map(text).unwrap_or_default();
                 let ch = p.get("text").and_then(browse_id);
+                let a11y = p.get("accessibilityLabel").and_then(Value::as_str).unwrap_or("");
+                if (a11y.contains(" view") || a11y.contains(" watching")) && !t.contains("view") && !t.contains("watching") {
+                    t = format!("{t} {}", if a11y.contains(" watching") { "watching" } else { "views" });
+                }
+                // "17y ago" → "17 years ago" (what the rest of the app reads and translates).
+                if a11y.ends_with(" ago") && t.ends_with(" ago") {
+                    t = a11y.to_string();
+                }
+                if ri == 0 && pi == 0 && ch.is_none() {
+                    first_row_first = Some(t.clone());
+                }
                 if !t.is_empty() {
                     parts.push((t, ch));
                 }
             }
         }
     }
-    let channel_part = parts.iter().find(|(_, c)| c.is_some()).cloned();
+    let is_stat = |t: &str| t.contains("view") || t.contains("watching") || t.contains("ago") || t.starts_with("Streamed") || t.starts_with("Premier") || t.starts_with("Scheduled");
+    let channel_part = parts.iter().find(|(_, c)| c.is_some()).cloned().or_else(|| first_row_first.filter(|t| !t.is_empty() && !is_stat(t) && parts.len() > 1).map(|t| (t, None)));
     let avatar_cid = md.pointer("/image/decoratedAvatarViewModel").and_then(browse_id);
     let channel_id = channel_part.as_ref().and_then(|(_, c)| c.clone()).or(avatar_cid).unwrap_or_default();
     let channel = channel_part.map(|(t, _)| t).unwrap_or_default();

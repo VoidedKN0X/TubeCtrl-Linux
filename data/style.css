@@ -33,9 +33,10 @@ progressbar > trough > progress { background: var(--accent-bg-color); }
   border: 1px solid var(--ctrl-bar-edge);
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
 }
-.ctrl-tab { min-width: 48px; min-height: 48px; padding: 0 14px; margin: 6px 0; border-radius: 999px; background: transparent; color: var(--ctrl-muted); box-shadow: none; transition: background 200ms, color 200ms; }
-.ctrl-tab.selected { background: var(--ctrl-tab-fill); color: var(--ctrl-tab-ink); padding: 0 18px; }
-.ctrl-tab-label { font-weight: 600; font-size: 14px; }
+.ctrl-tab { min-width: 32px; min-height: 48px; padding: 0 12px; margin: 6px 0; border-radius: 999px; background: transparent; color: var(--ctrl-muted); box-shadow: none; transition: background 200ms, color 200ms; }
+.ctrl-tab.selected { background: var(--ctrl-tab-fill); color: var(--ctrl-tab-ink); min-width: 44px; }
+/* No blur (Reduce transparency, cairo, slow frames): the solid bar tone (blurbar.rs). */
+.ctrl-tabbar.solid { background: var(--ctrl-highest); }
 
 /* Sub screen top bars (CtrlSubTopBar): a 44 square back button with a thin edge, the title on the left
    (headlineSmall: 24, bold, tight). */
@@ -130,7 +131,11 @@ image.hero { min-width: 72px; min-height: 72px; padding: 0; border-radius: 24px;
 .art-placeholder { background: var(--ctrl-raised); }
 .art-placeholder-text { font-size: 0.85em; color: var(--ctrl-muted); margin: 10px; }
 .art.thumb { border-radius: 14px; }
-.video-card .art.thumb { border-radius: 22px; }
+/* Feed cards: the picture edge to edge, square corners (YouTube's phone feed); rows: 8 px corners. */
+.video-card .art.thumb { border-radius: 0; }
+.video-row .art.thumb, .rail-card .art.thumb { border-radius: 8px; }
+.shorts-card .art.thumb { border-radius: 8px; }
+.video-card .card-meta { margin: 0 4px 0 12px; }
 .thumb-badge { margin: 6px; padding: 1px 6px; border-radius: 6px; background: alpha(black, 0.78); color: white; font-weight: 700; font-size: 11px; }
 .thumb-badge.live { background: #E53935; color: white; }
 progressbar.art-progress trough { min-height: 3px; border-radius: 0; background: alpha(white, 0.35); }
@@ -192,7 +197,8 @@ button.player-skip { padding: 10px 18px; border-radius: 999px; background: alpha
 row.selected-row label.title { color: var(--ctrl-accent-text); }
 /* The mini player */
 .mini-player { border-radius: 22px; background: var(--card-bg-color); border: none; }
-.mini-slot-home > .mini-player { margin: 0 20px; }
+.mini-slot-home > .mini-player { margin: 0 12px; background: var(--ctrl-bar); border: 1px solid var(--ctrl-bar-edge); box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4); }
+.mini-slot-home.solid > .mini-player { background: var(--ctrl-highest); }
 .mini-video { border-radius: 10px; background: #000000; }
 button.mini-play { min-width: 40px; min-height: 40px; border-radius: 999px; padding: 0; background: var(--ctrl-strong); color: var(--ctrl-on-strong); }
 progressbar.mini-progress trough { min-height: 2px; background: transparent; }

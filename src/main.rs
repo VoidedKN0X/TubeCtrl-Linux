@@ -69,6 +69,7 @@ fn main() -> gtk::glib::ExitCode {
             gtk::IconTheme::for_display(&display).add_resource_path("/com/vknxworks/TubeCtrl/icons");
         }
         theme::init("/com/vknxworks/TubeCtrl", &theme, p.wallpaper_colour, p.reduce_transparency);
+        ui::blurbar::set_enabled(!p.reduce_transparency);
         data::notifier::start();
         let quit = gio::SimpleAction::new("quit", None);
         let a = app.clone();
@@ -146,6 +147,25 @@ fn activate(app: &adw::Application, show: bool) {
     // Stay alive while the window is hidden (background playback, notifications); quits when nothing keeps it.
     std::mem::forget(app.hold());
     win.start();
+    data::defaults::migrate();
+    // TUBECTRL_TEST_WEBLINKS=on|off (test mode, temporary XDG dirs): turns "Web links too" on or
+    // off and prints who has https links after 3 s.
+    if test_mode() {
+        // TUBECTRL_TEST_PROFILES=1: lists the browser profiles sign-in would read (names only; no
+        // cookies are read).
+        if std::env::var("TUBECTRL_TEST_PROFILES").is_ok() {
+            let def = data::browser_cookies::default_app().and_then(|a| a.id()).map(|s| s.to_string());
+            eprintln!("TEST profiles: default browser {def:?}");
+            for b in data::browser_cookies::installed() {
+                eprintln!("TEST profiles: {} ({}, {:?}): started={} cookie stores={:?}", b.name, b.id, b.family, data::browser_cookies::has_profile(&b), data::browser_cookies::cookie_files(&b));
+            }
+        }
+        if let Ok(v) = std::env::var("TUBECTRL_TEST_WEBLINKS") {
+            eprintln!("TEST weblinks: before: {:?}", data::defaults::web_default());
+            eprintln!("TEST weblinks: set {v}: {}", data::defaults::set_web_links(v == "on"));
+            gtk::glib::timeout_add_seconds_local_once(3, || eprintln!("TEST weblinks: after: {:?} takes={}", data::defaults::web_default(), data::defaults::takes_web_links()));
+        }
+    }
     if show {
         win.present();
     }

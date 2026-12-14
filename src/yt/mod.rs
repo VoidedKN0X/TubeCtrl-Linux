@@ -236,6 +236,20 @@ mod live_tests {
 
     #[test]
     #[ignore]
+    fn related_metadata() {
+        rt().block_on(async {
+            let w = super::watch::info("aqz-KE-bpKQ").await.expect("next");
+            println!("watch: views={:?} date={} likes={}", w.views, w.date, w.likes_text);
+            for v in w.related.iter().take(6) {
+                println!("related: '{}' channel='{}' views={:?} published='{}' short={}", v.title, v.channel, v.views, v.published, v.short);
+            }
+            let named = w.related.iter().filter(|v| !v.channel.is_empty() && v.views.is_some()).count();
+            assert!(named * 2 > w.related.len(), "{named} of {} with channel and views", w.related.len());
+        });
+    }
+
+    #[test]
+    #[ignore]
     fn player_search_channel_playlist_comments() {
         rt().block_on(async {
             let s = super::player::streams("2Dnj9Dw-lX0").await.expect("streams");

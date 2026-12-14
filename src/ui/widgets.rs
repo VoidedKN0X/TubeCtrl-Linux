@@ -439,7 +439,101 @@ pub fn chips<T: Clone + PartialEq + 'static>(items: Vec<(T, String)>, selected: 
         });
         b.append(&tb);
     }
-    gtk::ScrolledWindow::builder().vscrollbar_policy(gtk::PolicyType::Never).hscrollbar_policy(gtk::PolicyType::External).child(&b).build()
+    crate::ui::widgets::hrail(&b)
+}
+
+/// A sideways list (rails, chips, the watch page's buttons) that scrolls by touch inside a vertical
+/// page: see [install_hswipe].
+pub fn hrail(child: &impl IsA<gtk::Widget>) -> gtk::ScrolledWindow {
+    let sw = gtk::ScrolledWindow::builder().vscrollbar_policy(gtk::PolicyType::Never).hscrollbar_policy(gtk::PolicyType::External).child(child).build();
+    sw.add_css_class("hrail");
+    // Its own touch drag would never win against the page's (GTK runs both in the capture phase,
+    // the page first); the window's [install_hswipe] scrolls it instead.
+    sw.set_kinetic_scrolling(false);
+    sw
+}
+
+/// Touch swipes on sideways lists ([hrail]) inside vertically scrolling pages. A GtkScrolledWindow
+/// claims every touch drag past the threshold in any direction, and the outer (vertical) one sees
+/// it first, so sideways lists couldn't be swiped by finger. This one gesture on the window, before
+/// both, takes only drags that start on an hrail and go mostly sideways; anything else it lets go at
+/// once, so vertical swipes always scroll the page.
+pub fn install_hswipe(win: &impl IsA<gtk::Widget>) {
+    let g = gtk::GestureDrag::builder().propagation_phase(gtk::PropagationPhase::Capture).build();
+    g.set_touch_only(true);
+    struct St {
+        rail: Option<gtk::ScrolledWindow>,
+        start: f64,
+        decided: bool,
+        last: (f64, i64),
+        velocity: f64,
+    }
+    let st = Rc::new(RefCell::new(St { rail: None, start: 0.0, decided: false, last: (0.0, 0), velocity: 0.0 }));
+    {
+        let st = st.clone();
+        g.connect_drag_begin(move |g, x, y| {
+            let mut s = st.borrow_mut();
+            s.rail = None;
+            s.decided = false;
+            s.velocity = 0.0;
+            let w = g.widget();
+            let picked = w.as_ref().and_then(|w| w.pick(x, y, gtk::PickFlags::DEFAULT));
+            let mut cur = picked;
+            while let Some(c) = cur {
+                if c.has_css_class("hrail") {
+                    if let Ok(sw) = c.clone().downcast::<gtk::ScrolledWindow>() {
+                        s.start = sw.hadjustment().value();
+                        s.rail = Some(sw);
+                    }
+                    break;
+                }
+                cur = c.parent();
+            }
+            if s.rail.is_none() {
+                g.set_state(gtk::EventSequenceState::Denied);
+            }
+            s.last = (0.0, glib::monotonic_time());
+        });
+    }
+    {
+        let st = st.clone();
+        g.connect_drag_update(move |g, dx, dy| {
+            let mut s = st.borrow_mut();
+            let Some(sw) = s.rail.clone() else { return };
+            if !s.decided {
+                if dx.abs() < 10.0 && dy.abs() < 10.0 {
+                    return;
+                }
+                if dx.abs() > dy.abs() * 1.2 {
+                    s.decided = true;
+                    g.set_state(gtk::EventSequenceState::Claimed);
+                } else {
+                    s.rail = None;
+                    g.set_state(gtk::EventSequenceState::Denied);
+                    return;
+                }
+            }
+            let a = sw.hadjustment();
+            a.set_value((s.start - dx).clamp(a.lower(), (a.upper() - a.page_size()).max(a.lower())));
+            let now = glib::monotonic_time();
+            let dt = (now - s.last.1).max(1) as f64 / 1_000_000.0;
+            s.velocity = 0.7 * ((dx - s.last.0) / dt) + 0.3 * s.velocity;
+            s.last = (dx, now);
+        });
+    }
+    g.connect_drag_end(move |_, _, _| {
+        let mut s = st.borrow_mut();
+        let (Some(sw), true) = (s.rail.take(), s.decided) else { return };
+        // A flick keeps going a little, slowing down.
+        let a = sw.hadjustment();
+        let to = (a.value() - s.velocity * 0.35).clamp(a.lower(), (a.upper() - a.page_size()).max(a.lower()));
+        if (to - a.value()).abs() > 2.0 {
+            let target = adw::PropertyAnimationTarget::new(&a, "value");
+            let anim = adw::TimedAnimation::builder().widget(&sw).value_from(a.value()).value_to(to).duration(450).easing(adw::Easing::EaseOutCubic).target(&target).build();
+            anim.play();
+        }
+    });
+    win.add_controller(g);
 }
 
 /// Copies `text` to the clipboard and says so.
