@@ -368,6 +368,13 @@ impl Player {
         if st.ended {
             self.on_ended();
         }
+        // The screen stays on only while a video plays: pausing (or Shorts pausing when you leave
+        // their tab) lets the phone dim and lock again; so does an error. Shorts loop, so their end
+        // doesn't count.
+        let want = st.play_when_ready && st.error.is_none() && !self.closed.get() && (!st.ended || self.mode.get() == Mode::Short);
+        if want != (self.inhibit.get() != 0) {
+            self.keep_awake(want);
+        }
         self.changed();
     }
 

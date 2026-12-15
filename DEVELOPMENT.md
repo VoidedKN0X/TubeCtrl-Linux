@@ -16,7 +16,7 @@ Test hooks exist only in builds with the `testhooks` feature (`scripts/build-pho
 `TUBECTRL_PAGE` (watch/<id>[/<s>], channel/<id>, playlist/<id>, search/<q>, settings,
 sponsorblock, signin, signin-browser-cookies, signin-browser, signin-code, …), `TUBECTRL_THEME`, `TUBECTRL_HW_DECODE=0`,
 `TUBECTRL_PLAYER_CLIENTS`, `TUBECTRL_TEST_SEEKS`, `TUBECTRL_TEST_HANG`, `TUBECTRL_TEST_BACK`,
-`TUBECTRL_TEST_CLOSE`, `TUBECTRL_TEST_SHORTS_NEXT`, `TUBECTRL_SIGNIN_UA`, `TUBECTRL_WIDTHS=<s>`
+`TUBECTRL_TEST_CLOSE`, `TUBECTRL_TEST_SHORTS_NEXT`, `TUBECTRL_TEST_TAB_LATER=<s>:<tab>`, `TUBECTRL_TEST_PAUSE=<s>[,<s>…]`, `TUBECTRL_SIGNIN_UA`, `TUBECTRL_WIDTHS=<s>`
 (prints widgets that stick out past the window's edge), `TUBECTRL_TEST_SCROLL=<s>` (scrolls the
 watch page to the end, prints how far and which gestures could take a swipe), `TUBECTRL_TEST_DESC=<s>`
 (description sheet), `TUBECTRL_TEST_FRAMES=<s>` (scrolls the tab's list for 4 s and prints frame

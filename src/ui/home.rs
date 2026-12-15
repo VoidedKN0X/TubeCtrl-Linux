@@ -149,6 +149,20 @@ pub fn page(win: &Window) -> adw::NavigationPage {
         // frame (as a fling does), and prints the frame times (with or without blur: CTRL_BLUR=0).
         #[cfg(feature = "testhooks")]
         crate::ui::frametest::schedule(&stack, "TUBECTRL_TEST_FRAMES");
+        // TUBECTRL_TEST_TAB_LATER=20:home switches to that tab after 20 s (leaving Shorts pauses them);
+        // TUBECTRL_TEST_PAUSE=15,25 pauses (or plays) the player after 15 s and 25 s (the screen-on
+        // inhibit follows).
+        if let Some((secs, tab)) = crate::hook!("TUBECTRL_TEST_TAB_LATER").ok().and_then(|v| v.split_once(':').and_then(|(a, b)| Some((a.parse::<u32>().ok()?, b.to_string())))) {
+            let st = stack.clone();
+            gtk::glib::timeout_add_seconds_local_once(secs, move || st.set_visible_child_name(&tab));
+        }
+        for secs in crate::hook!("TUBECTRL_TEST_PAUSE").unwrap_or_default().split(',').filter_map(|v| v.trim().parse::<u32>().ok()) {
+            gtk::glib::timeout_add_seconds_local_once(secs, || {
+                if let Some(p) = crate::player::active() {
+                    p.toggle_play();
+                }
+            });
+        }
         if let Some(secs) = crate::hook!("TUBECTRL_TEST_CLOSE").ok().and_then(|v| v.parse::<u32>().ok()) {
             let w = win.clone();
             gtk::glib::timeout_add_seconds_local_once(secs, move || w.widget().close());

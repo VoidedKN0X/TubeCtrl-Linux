@@ -59,10 +59,12 @@ fn side_button(icon: &str, tip: &str) -> (gtk::Button, gtk::Label) {
 impl Shorts {
     fn page_for(self: &Rc<Self>, v: &Video) -> Page {
         let root = gtk::Overlay::builder().css_classes(["shorts-page"]).hexpand(true).vexpand(true).overflow(gtk::Overflow::Hidden).build();
-        let art = gtk::Picture::builder().content_fit(gtk::ContentFit::Cover).hexpand(true).vexpand(true).build();
+        // The picture ends above the floating tab bar (the bar never covers the video); the title and
+        // buttons sit on its lower part, as on YouTube.
+        let art = gtk::Picture::builder().content_fit(gtk::ContentFit::Cover).hexpand(true).vexpand(true).margin_bottom(widgets::BOTTOM_CLEARANCE).build();
         images::load(&art, &v.thumbnail.clone().unwrap_or_else(|| format!("https://i.ytimg.com/vi/{}/hq2.jpg", v.id)));
         root.set_child(Some(&art));
-        let picture = gtk::Picture::builder().content_fit(gtk::ContentFit::Contain).hexpand(true).vexpand(true).build();
+        let picture = gtk::Picture::builder().content_fit(gtk::ContentFit::Contain).hexpand(true).vexpand(true).margin_bottom(widgets::BOTTOM_CLEARANCE).build();
         root.add_overlay(&picture);
         let shade = gtk::Box::builder().css_classes(["shorts-shade"]).can_target(false).build();
         root.add_overlay(&shade);
@@ -120,7 +122,7 @@ impl Shorts {
         });
         side.append(&more);
         root.add_overlay(&side);
-        let progress = gtk::ProgressBar::builder().css_classes(["shorts-progress"]).valign(gtk::Align::End).margin_bottom(0).build();
+        let progress = gtk::ProgressBar::builder().css_classes(["shorts-progress"]).valign(gtk::Align::End).margin_bottom(widgets::BOTTOM_CLEARANCE).build();
         root.add_overlay(&progress);
         // A tap pauses and plays.
         let tap = gtk::GestureClick::new();
