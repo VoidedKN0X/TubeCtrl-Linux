@@ -125,6 +125,16 @@ playback log) says which client was used.
 
 ## Install (on the phone)
 
+**With apk (recommended).** Add the [Ctrl apk repository](https://github.com/VoidedKN0X/ctrl-apk) to the phone once (three commands, in its README), then:
+
+```sh
+sudo apk add tubectrl
+```
+
+It installs in `/usr` with everything it needs, and updates with the rest of the system (`sudo apk upgrade`, or GNOME Software's updates).
+
+**Or by hand, from a release:**
+
 ```sh
 sudo apk add gtk4.0 libadwaita gnome-keyring webkit2gtk-6.0 gst-plugins-good gst-plugins-bad gst-libav gst-plugins-rs-gtk4 gst-plugins-rs-dav1d sqlite-libs
 tar xzf TubeCtrl-Linux-1.0.0-aarch64-alpine.tar.gz && cd TubeCtrl-Linux-1.0.0-aarch64-alpine
