@@ -964,7 +964,7 @@ fn fill_details(ui: &Rc<Ui>, p: &Rc<Player>) {
             head.set_margin_top(18);
             head.set_margin_bottom(8);
             head.append(&gtk::Label::builder().label(t("Up next")).xalign(0.0).hexpand(true).css_classes(["section-title"]).build());
-            head.append(&gtk::Label::builder().label(t("Autoplay")).css_classes(["dim-label"]).build());
+            head.append(&gtk::Label::builder().label(t("Autoplay")).ellipsize(gtk::pango::EllipsizeMode::End).css_classes(["dim-label"]).build());
             let sw = gtk::Switch::builder().active(p.autoplay.get()).valign(gtk::Align::Center).build();
             let pw = Rc::downgrade(p);
             sw.connect_active_notify(move |s| {

@@ -55,7 +55,7 @@ pub fn open(win: &Window) {
     hero.set_margin_start(20);
     hero.set_margin_end(20);
     hero.set_margin_top(6);
-    hero.append(&gtk::Label::builder().label(t("Time SponsorBlock saved you")).xalign(0.0).css_classes(["hero-label"]).build());
+    hero.append(&gtk::Label::builder().label(t("Time SponsorBlock saved you")).xalign(0.0).wrap(true).css_classes(["hero-label"]).build());
     hero.append(&gtk::Label::builder().label(minutes(lib.stats.sb_saved_ms)).xalign(0.0).css_classes(["big-number", "numeric"]).build());
     hero.append(&gtk::Label::builder().label(p("{n} segment skipped", "{n} segments skipped", lib.stats.sb_skips as i64, &[])).xalign(0.0).css_classes(["hero-sub"]).build());
     body.append(&hero);
@@ -109,7 +109,8 @@ pub fn open(win: &Window) {
     sub.set_margin_top(8);
     body.append(&sub);
     for s in [f("TubeCtrl {a0} · VKNXWorks", &[("a0", &env!("CARGO_PKG_VERSION"))]).to_uppercase(), "AD-FREE · ACCOUNT-FREE · TELEMETRY-FREE · AARCH64".to_string()] {
-        body.append(&gtk::Label::builder().label(s).css_classes(["ctrl-label"]).margin_top(10).build());
+        // Wraps (centred) when large text makes it wider than the screen.
+        body.append(&gtk::Label::builder().label(s).css_classes(["ctrl-label"]).wrap(true).justify(gtk::Justification::Center).margin_top(10).build());
     }
     let (page, _) = widgets::page(t("You"), &widgets::scroll(&body));
     page.set_tag(Some("you"));

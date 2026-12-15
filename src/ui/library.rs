@@ -69,7 +69,7 @@ fn fill(win: &Window, body: &gtk::Box) {
     body.append(&head);
     if lib.history.is_empty() {
         let msg = if crate::data::prefs::load().history_enabled { t("Videos you watch show up here.") } else { t("Watch history is off (Settings).") };
-        body.append(&gtk::Label::builder().label(msg).xalign(0.0).margin_start(20).css_classes(["dim-label"]).build());
+        body.append(&gtk::Label::builder().label(msg).xalign(0.0).wrap(true).margin_start(20).margin_end(20).css_classes(["dim-label"]).build());
     } else {
         let recent: Vec<Video> = lib.history.iter().take(12).map(|h| h.video.clone()).collect();
         body.append(&rail(win, &recent));
