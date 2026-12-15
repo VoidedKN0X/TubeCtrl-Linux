@@ -23,7 +23,8 @@ pub fn compact(n: u64) -> String {
     let s = if v < 10.0 { format!("{v:.1}") } else { format!("{v:.0}") };
     let s = s.trim_end_matches(".0").to_string();
     let s = if crate::i18n::language() == "en" { s } else { s.replace('.', ",") };
-    format!("{s}{unit}")
+    // "11 M" stays on one line (the space before the unit in French, Dutch and German).
+    format!("{s}{}", unit.replace(' ', "\u{a0}"))
 }
 
 pub fn views(n: u64) -> String {
