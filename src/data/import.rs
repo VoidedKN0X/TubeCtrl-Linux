@@ -50,16 +50,24 @@ pub fn parse(name: &str, content: &str) -> anyhow::Result<Library> {
     let mut lib = Library::default();
     let trimmed = content.trim_start_matches('\u{feff}').trim();
     let now = super::library::now();
-    if trimmed.starts_with('{') || trimmed.starts_with('[') {
-        if let Ok(v) = serde_json::from_str::<Value>(trimmed) {
+    // The whole file as one JSON value (a FreeTube file with several lines isn't one: it's read below).
+    let whole = if trimmed.starts_with('{') || trimmed.starts_with('[') { serde_json::from_str::<Value>(trimmed).ok() } else { None };
+    if let Some(v) = whole {
+        {
             // TubeCtrl's own export.
             if v.get("tubectrl_library").is_some() {
                 return Ok(serde_json::from_value(v)?);
             }
-            // NewPipe subscriptions, LibreTube's "subscriptions" (channelId/url/name).
+            // NewPipe subscriptions, LibreTube's "subscriptions" (channelId/url/name), and a FreeTube
+            // profiles file with one line (its subscriptions have "id").
             if let Some(subs) = v.get("subscriptions").and_then(Value::as_array) {
                 for s in subs {
-                    let id = s.get("channelId").and_then(Value::as_str).map(str::to_string).or_else(|| s.get("url").and_then(Value::as_str).and_then(channel_id_from_url));
+                    let id = s
+                        .get("channelId")
+                        .and_then(Value::as_str)
+                        .map(str::to_string)
+                        .or_else(|| s.get("url").and_then(Value::as_str).and_then(channel_id_from_url))
+                        .or_else(|| s.get("id").and_then(Value::as_str).filter(|i| i.starts_with("UC")).map(str::to_string));
                     if let Some(id) = id {
                         let name = s.get("name").and_then(Value::as_str).unwrap_or("").to_string();
                         let avatar = s.get("avatar").or_else(|| s.get("thumbnail")).and_then(Value::as_str).map(str::to_string);
@@ -124,7 +132,8 @@ pub fn parse(name: &str, content: &str) -> anyhow::Result<Library> {
             }
         }
     } else if trimmed.lines().next().is_some_and(|l| l.trim_start().starts_with('{')) {
-        // FreeTube: one JSON object per line, profiles with subscriptions [{id, name, thumbnail}].
+        // FreeTube: one JSON object per line, profiles with subscriptions [{id, name, thumbnail}]. (A
+        // single-line file is read as JSON above, with the same "id" field.)
         for line in trimmed.lines() {
             let Ok(v) = serde_json::from_str::<Value>(line) else { continue };
             for s in v.get("subscriptions").and_then(Value::as_array).into_iter().flatten() {
@@ -191,6 +200,21 @@ mod tests {
         let l = parse("Music-videos.csv", "Video ID,Playlist Video Creation Timestamp\ndQw4w9WgXcQ,2024-01-01T00:00:00+00:00\n").unwrap();
         assert_eq!(l.playlists[0].name, "Music");
         assert_eq!(l.playlists[0].videos.len(), 1);
+    }
+
+    #[test]
+    fn freetube_one_line() {
+        let l = parse("profiles.db", "{\"name\":\"All\",\"subscriptions\":[{\"id\":\"UCXuqSBlHAE6Xw-yeJA0Tunw\",\"name\":\"A\",\"thumbnail\":\"https://x\"}]}\n").unwrap();
+        assert_eq!(l.subscriptions.len(), 1);
+        assert_eq!(l.subscriptions[0].id, "UCXuqSBlHAE6Xw-yeJA0Tunw");
+        assert_eq!(l.subscriptions[0].name, "A");
+        assert_eq!(l.subscriptions[0].avatar.as_deref(), Some("https://x"));
+    }
+
+    #[test]
+    fn freetube_lines() {
+        let l = parse("subscriptions.db", "{\"name\":\"All\",\"subscriptions\":[{\"id\":\"UCXuqSBlHAE6Xw-yeJA0Tunw\",\"name\":\"A\"}]}\n{\"name\":\"Other\",\"subscriptions\":[{\"id\":\"UCaaaaaaaaaaaaaaaaaaaaaa\",\"name\":\"B\"},{\"id\":\"UCXuqSBlHAE6Xw-yeJA0Tunw\",\"name\":\"A\"}]}\n").unwrap();
+        assert_eq!(l.subscriptions.iter().map(|s| s.name.as_str()).collect::<Vec<_>>(), ["A", "B"]);
     }
 
     #[test]
