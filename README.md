@@ -10,6 +10,10 @@ TubeCtrl talks to YouTube's own InnerTube API, the way NewPipe, yt-dlp and rusty
 the video's own streams with GStreamer. It never requests or plays an advert: the ad parts of
 YouTube's answers are never read. No Google account is needed; signing in is optional.
 
+## Screenshots
+
+<p><img src="data/screenshots/1-search.png" width="200" alt="Search results"> <img src="data/screenshots/2-watch.png" width="200" alt="Watching a video"> <img src="data/screenshots/3-channel.png" width="200" alt="A channel"></p>
+
 ## Features
 
 **Watching**

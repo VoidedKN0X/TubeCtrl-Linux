@@ -22,6 +22,24 @@
     </ul>
   </description>
   <launchable type="desktop-id">com.vknxworks.TubeCtrl.desktop</launchable>
+  <screenshots>
+    <screenshot type="default">
+      <caption>Search results</caption>
+      <image>https://raw.githubusercontent.com/VoidedKN0X/TubeCtrl-Linux/main/data/screenshots/1-search.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>Watching a video</caption>
+      <image>https://raw.githubusercontent.com/VoidedKN0X/TubeCtrl-Linux/main/data/screenshots/2-watch.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>A channel</caption>
+      <image>https://raw.githubusercontent.com/VoidedKN0X/TubeCtrl-Linux/main/data/screenshots/3-channel.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>Settings</caption>
+      <image>https://raw.githubusercontent.com/VoidedKN0X/TubeCtrl-Linux/main/data/screenshots/4-settings.png</image>
+    </screenshot>
+  </screenshots>
   <url type="homepage">https://github.com/VoidedKN0X/TubeCtrl-Linux</url>
   <url type="bugtracker">https://github.com/VoidedKN0X/TubeCtrl-Linux/issues</url>
   <url type="vcs-browser">https://github.com/VoidedKN0X/TubeCtrl-Linux</url>
