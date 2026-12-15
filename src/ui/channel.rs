@@ -167,6 +167,5 @@ pub fn open(win: &Window, id_or_handle: &str) {
         async move { crate::yt::channel::open(&id).await }
     }, move |cp| show(&w, cp));
     let (page, _) = widgets::page("", &loader.stack);
-    page.set_tag(Some("channel"));
     win.push(&page);
 }

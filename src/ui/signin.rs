@@ -54,7 +54,6 @@ pub fn open(win: &Window) {
     g.add(&widgets::nav_row(t("Google's page in TubeCtrl"), Some(t("Google often refuses this one (\"This browser or app may not be secure\")")), Some("dialog-warning-symbolic"), move || browser(&w)));
     body.append(&g.root);
     let (page, _) = widgets::page(t("Sign in"), &widgets::scroll(&body));
-    page.set_tag(Some("signin"));
     win.push(&page);
 }
 
@@ -111,7 +110,6 @@ pub fn browser(win: &Window) {
     root.append(&status);
     root.append(&view);
     let (page, _) = widgets::page(t("Sign in with Google"), &root);
-    page.set_tag(Some("signin-web"));
     let done = Rc::new(Cell::new(false));
     let (w, s2, st) = (win.clone(), session.clone(), status.clone());
     view.connect_load_changed(move |v, ev| {
@@ -195,7 +193,6 @@ pub fn browser_signin(win: &Window, b: crate::data::browser_cookies::Browser) {
     col.append(&status);
     body.append(&col);
     let (page, _) = widgets::page(t("Sign in with your browser"), &widgets::scroll(&body));
-    page.set_tag(Some("signin-browser-cookies"));
     win.push(&page);
     let found = std::rc::Rc::new(std::cell::Cell::new(false));
     let busy = std::rc::Rc::new(std::cell::Cell::new(false));

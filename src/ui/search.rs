@@ -263,7 +263,6 @@ pub fn open(win: &Window, query: Option<&str>) {
         });
     }
     let (page, _) = widgets::page(t("Search"), &root);
-    page.set_tag(Some("search"));
     win.push(&page);
     match query {
         Some(q) => run(q.to_string()),
