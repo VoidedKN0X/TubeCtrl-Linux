@@ -520,7 +520,8 @@ pub fn video_list(win: &Window, videos: &[Video], big: bool, ctx: impl Fn(usize)
         return list;
     }
     // Shorts go in one shelf (feeds, related videos), but not in a queue (its order matters).
-    let shelf = big || ctx(0) == Ctx::Plain;
+    // (Asked only when there is a first video: a caller's `ctx` may index its own list.)
+    let shelf = big || (!videos.is_empty() && ctx(0) == Ctx::Plain);
     let mut shelf_done = false;
     for (i, v) in videos.iter().enumerate() {
         if shelf && v.short && shorts.len() < videos.len() {

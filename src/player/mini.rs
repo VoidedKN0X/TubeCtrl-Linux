@@ -136,19 +136,36 @@ pub fn widget(win: &Window) -> gtk::Box {
     }
     let m = build(win);
     MINI.with(|x| x.replace(Some(m.clone())));
-    // Follows the player (polling is cheap; the player may come and go).
-    let mw = Rc::downgrade(&m);
-    gtk::glib::timeout_add_local(std::time::Duration::from_millis(500), move || match mw.upgrade() {
-        Some(m) => {
-            if m.root.is_mapped() || m.root.is_visible() {
-                refresh(&m);
-            } else if super::active().is_some_and(|p| p.video.borrow().is_some() && p.mode.get() == Mode::Video) {
-                refresh(&m);
-            }
-            gtk::glib::ControlFlow::Continue
-        }
-        None => gtk::glib::ControlFlow::Break,
-    });
+    follow();
     refresh(&m);
     m.root.clone()
+}
+
+thread_local! {
+    static FOLLOWING: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// Follows the player while there is one (called when a player starts); once it's gone, a last
+/// refresh hides the bar and the timer stops (it used to wake the phone twice a second for ever).
+pub fn follow() {
+    if MINI.with(|m| m.borrow().is_none()) || FOLLOWING.with(|f| f.replace(true)) {
+        return;
+    }
+    gtk::glib::timeout_add_local(std::time::Duration::from_millis(500), move || {
+        let Some(m) = MINI.with(|m| m.borrow().clone()) else {
+            FOLLOWING.with(|f| f.set(false));
+            return gtk::glib::ControlFlow::Break;
+        };
+        if m.root.is_mapped() || m.root.is_visible() {
+            refresh(&m);
+        } else if super::active().is_some_and(|p| p.video.borrow().is_some() && p.mode.get() == Mode::Video) {
+            refresh(&m);
+        }
+        if super::active().is_none() {
+            refresh(&m);
+            FOLLOWING.with(|f| f.set(false));
+            return gtk::glib::ControlFlow::Break;
+        }
+        gtk::glib::ControlFlow::Continue
+    });
 }

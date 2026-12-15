@@ -161,16 +161,21 @@ pub fn open(win: &Window, query: Option<&str>) {
         Rc::new(move |items: Vec<(String, bool)>| {
             while let Some(c) = suggest_list.first_child() {
                 suggest_list.remove(&c);
+                crate::ui::release::removed(&c);
             }
             for (s, recent) in items {
                 let r = adw::ActionRow::builder().title(gtk::glib::markup_escape_text(&s)).activatable(true).build();
                 r.add_prefix(&gtk::Image::from_icon_name(if recent { "document-open-recent-symbolic" } else { "system-search-symbolic" }));
                 if recent {
                     let x = gtk::Button::builder().icon_name("window-close-symbolic").css_classes(["flat", "circular"]).valign(gtk::Align::Center).tooltip_text(t("Remove")).build();
-                    let (s2, r2) = (s.clone(), r.clone());
+                    // Weak: the row holds this button (a strong one kept the row, and through
+                    // its handlers the whole search screen, alive after it closed).
+                    let (s2, r2) = (s.clone(), r.downgrade());
                     x.connect_clicked(move |_| {
                         library::remove_search(&s2);
-                        r2.set_visible(false);
+                        if let Some(r2) = r2.upgrade() {
+                            r2.set_visible(false);
+                        }
                     });
                     r.add_suffix(&x);
                 }
@@ -242,6 +247,19 @@ pub fn open(win: &Window, query: Option<&str>) {
                     run(q);
                 }
             });
+        });
+    }
+    // Once the screen is closed for good (release.rs): let go of the results (each closed search kept
+    // its whole list of cards, about 2.5 MB, through closures still holding the screen).
+    {
+        let (results, content) = (results.clone(), content.downgrade());
+        crate::ui::release::on_close(&bar, move || {
+            drop(results.take());
+            if let Some(c) = content.upgrade() {
+                while let Some(ch) = c.first_child() {
+                    c.remove(&ch);
+                }
+            }
         });
     }
     let (page, _) = widgets::page(t("Search"), &root);

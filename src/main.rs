@@ -92,6 +92,8 @@ fn main() -> gtk::glib::ExitCode {
         if let Some(display) = gtk::gdk::Display::default() {
             gtk::IconTheme::for_display(&display).add_resource_path("/com/vknxworks/TubeCtrl/icons");
         }
+        #[cfg(feature = "testhooks")]
+        ui::soak::font("TUBECTRL_TEST_FONT");
         theme::init("/com/vknxworks/TubeCtrl", &theme, p.wallpaper_colour, p.reduce_transparency);
         ui::blurbar::set_enabled(!p.reduce_transparency);
         data::notifier::start();

@@ -187,6 +187,8 @@ fn css(dark: bool, black: bool) -> (String, Palette) {
     // The floating tab bar: the highest tone, see-through (42%), or solid with "Reduce transparency".
     let bar = if reduce { t.highest.hex() } else { t.highest.rgba(0.42) };
     let edge = if dark { "rgba(255, 255, 255, 0.07)" } else { "rgba(255, 255, 255, 0.6)" };
+    // The mini player: the series' glass card (the surface at 92%, unblurred).
+    let mini = if reduce { t.surface.hex() } else { t.surface.rgba(0.92) };
     let css = format!(
         ":root {{
   --accent-bg-color: {accent};
@@ -230,6 +232,7 @@ fn css(dark: bool, black: bool) -> (String, Palette) {
   --ctrl-tab-ink: {on_container};
   --ctrl-bar: {bar};
   --ctrl-bar-edge: {edge};
+  --ctrl-mini: {mini};
   --ctrl-switch-off: {highest};
   --ctrl-knob-off: {inactive};
   --ctrl-track: {raised};

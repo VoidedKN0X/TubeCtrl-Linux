@@ -195,6 +195,7 @@ fn ensure(win: &Window) -> Option<Rc<Player>> {
         });
     }
     mpris::start();
+    mini::follow();
     test_hooks(&p);
     Some(p)
 }

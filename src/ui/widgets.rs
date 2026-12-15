@@ -27,7 +27,7 @@ pub fn page(title: &str, content: &impl IsA<gtk::Widget>) -> (adw::NavigationPag
     let tv = adw::ToolbarView::new();
     tv.add_top_bar(&header);
     tv.set_content(Some(content));
-    (adw::NavigationPage::builder().title(if title.is_empty() { "JellyCtrl" } else { title }).child(&tv).build(), header)
+    (adw::NavigationPage::builder().title(if title.is_empty() { "TubeCtrl" } else { title }).child(&tv).build(), header)
 }
 
 /// The top bar of a pushed screen (CtrlSubTopBar): a 44 square back button with a thin edge, then

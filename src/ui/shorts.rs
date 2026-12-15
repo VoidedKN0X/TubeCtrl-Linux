@@ -35,6 +35,8 @@ struct Shorts {
     loading: Cell<bool>,
     current: Cell<Option<usize>>,
     visible: Cell<bool>,
+    /// The follow timer runs (only while visible).
+    ticking: Cell<bool>,
     status: gtk::Stack,
 }
 
@@ -262,7 +264,7 @@ pub fn tab(win: &Window) -> gtk::Widget {
     status.add_named(&retry, Some("status"));
     status.add_named(&carousel, Some("shorts"));
     status.set_visible_child_name("loading");
-    let me = Rc::new(Shorts { win: win.clone(), carousel: carousel.clone(), videos: RefCell::new(vec![]), pages: RefCell::new(vec![]), next: RefCell::new(None), loading: Cell::new(false), current: Cell::new(None), visible: Cell::new(false), status: status.clone() });
+    let me = Rc::new(Shorts { win: win.clone(), carousel: carousel.clone(), videos: RefCell::new(vec![]), pages: RefCell::new(vec![]), next: RefCell::new(None), loading: Cell::new(false), current: Cell::new(None), visible: Cell::new(false), ticking: Cell::new(false), status: status.clone() });
     let mw = Rc::downgrade(&me);
     carousel.connect_page_changed(move |_, i| {
         if let Some(me) = mw.upgrade() {
@@ -270,16 +272,6 @@ pub fn tab(win: &Window) -> gtk::Widget {
                 me.play_at(i as usize);
             }
         }
-    });
-    let mw = Rc::downgrade(&me);
-    gtk::glib::timeout_add_local(std::time::Duration::from_millis(400), move || match mw.upgrade() {
-        Some(me) => {
-            if me.visible.get() {
-                me.refresh();
-            }
-            gtk::glib::ControlFlow::Continue
-        }
-        None => gtk::glib::ControlFlow::Break,
     });
     SHORTS.with(|s| s.replace(Some(me.clone())));
     // For checking on a device: TUBECTRL_TEST_SHORTS_NEXT=8 swipes to the next Short every 8 s.
@@ -298,6 +290,26 @@ pub fn tab(win: &Window) -> gtk::Widget {
     status.upcast()
 }
 
+/// Keeps the Short on screen in step with the player, only while the Shorts tab shows (a timer
+/// running all the time woke the phone 2.5 times a second for nothing).
+fn follow(me: &Rc<Shorts>) {
+    if me.ticking.replace(true) {
+        return;
+    }
+    let mw = Rc::downgrade(me);
+    gtk::glib::timeout_add_local(std::time::Duration::from_millis(400), move || match mw.upgrade() {
+        Some(me) if me.visible.get() => {
+            me.refresh();
+            gtk::glib::ControlFlow::Continue
+        }
+        Some(me) => {
+            me.ticking.set(false);
+            gtk::glib::ControlFlow::Break
+        }
+        None => gtk::glib::ControlFlow::Break,
+    });
+}
+
 /// The Shorts tab came into view (play) or went (pause).
 pub fn tab_visible(on: bool) {
     let Some(me) = SHORTS.with(|s| s.borrow().clone()) else { return };
@@ -305,6 +317,7 @@ pub fn tab_visible(on: bool) {
         return;
     }
     if on {
+        follow(&me);
         if me.videos.borrow().is_empty() {
             me.load_more();
         } else {
@@ -346,6 +359,7 @@ pub fn open_one(win: &Window, id: &str) {
     me.videos.borrow_mut().clear();
     me.current.set(None);
     me.visible.set(true);
+    follow(&me);
     me.add(list);
     if me.current.get().is_none() {
         me.play_at(0);

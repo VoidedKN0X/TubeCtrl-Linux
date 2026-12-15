@@ -50,6 +50,8 @@ impl Window {
         // Closing the window stops playback and quits, unless Background playback is on (then it
         // keeps playing, with the lock screen's media controls) or new-video checks keep TubeCtrl
         // running without a window (then nothing plays).
+        // Closed screens are freed (release.rs).
+        crate::ui::release::watch(&win, &nav);
         win.connect_close_request(|w| {
             if !crate::data::prefs::load().background_play {
                 crate::player::stop();

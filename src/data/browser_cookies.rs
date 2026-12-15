@@ -337,6 +337,8 @@ fn safe_storage_password(keyring_name: &str) -> Option<Vec<u8>> {
         }
         None
     };
+    // A keyring that never answers (locked, prompting) gives up after 15 s instead of hanging.
+    let run = async move { tokio::time::timeout(std::time::Duration::from_secs(15), run).await.ok().flatten() };
     std::thread::spawn(move || tokio::runtime::Builder::new_current_thread().enable_all().build().ok()?.block_on(run)).join().ok().flatten()
 }
 

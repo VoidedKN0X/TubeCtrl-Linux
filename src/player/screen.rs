@@ -940,7 +940,8 @@ fn fill_details(ui: &Rc<Ui>, p: &Rc<Player>) {
     body.append(&pad);
     // The queue (more than this one video).
     let queue = p.queue.borrow().clone();
-    if queue.len() > 1 && p.mode.get() == Mode::Video {
+    // (Nothing after the one playing: no section; the queue may also have shrunk meanwhile.)
+    if queue.len() > 1 && p.index.get() + 1 < queue.len() && p.mode.get() == Mode::Video {
         let head = widgets::label(&f("Queue · {a0}/{a1}", &[("a0", &(p.index.get() + 1)), ("a1", &queue.len())]));
         head.set_margin_start(20);
         head.set_margin_top(18);
@@ -949,7 +950,7 @@ fn fill_details(ui: &Rc<Ui>, p: &Rc<Player>) {
         let rest: Vec<_> = queue.iter().enumerate().skip(p.index.get() + 1).take(30).collect();
         let vids: Vec<_> = rest.iter().map(|(_, v)| (*v).clone()).collect();
         let idx: Vec<usize> = rest.iter().map(|(i, _)| *i).collect();
-        let l = cards::video_list(&win, &vids, false, move |i| Ctx::Queue(idx[i]));
+        let l = cards::video_list(&win, &vids, false, move |i| Ctx::Queue(idx.get(i).copied().unwrap_or(0)));
         l.set_margin_start(20);
         l.set_margin_end(20);
         body.append(&l);

@@ -105,3 +105,6 @@ pub fn open_link(win: &Window, link: &str) {
         None => win.toast(t("That isn't a YouTube link")),
     }
 }
+pub mod release;
+#[cfg(feature = "testhooks")]
+pub mod soak;

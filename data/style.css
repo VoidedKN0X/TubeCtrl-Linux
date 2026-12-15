@@ -47,24 +47,24 @@ progressbar > trough > progress { background: var(--accent-bg-color); }
 headerbar.ctrl-backbar { padding: 8px 14px 8px 14px; min-height: 52px; background: var(--window-bg-color); box-shadow: none; }
 headerbar.ctrl-backbar .start > .square-button { min-width: 44px; min-height: 44px; margin-right: 6px; }
 headerbar.ctrl-backbar .square-button image { -gtk-icon-size: 20px; }
-.back-title { font-size: 22px; font-weight: 700; letter-spacing: -0.4px; }
+.back-title { font-size: 16.5pt; font-weight: 700; letter-spacing: -0.4px; }
 
 /* Shared Ctrl pieces */
 /* CtrlWordmark: "TubeCtrl", titleSmall (15, semibold) in the muted tone. */
-.ctrl-wordmark { font-weight: 600; font-size: 15px; color: var(--ctrl-muted); }
+.ctrl-wordmark { font-weight: 600; font-size: 11.25pt; color: var(--ctrl-muted); }
 /* A tab's top bar: with the header bar's own 6 and the wordmark's 4, the wordmark 20 in, the profile
    picture 20 from the right (Gutter). */
 headerbar.tab-top { padding-left: 10px; padding-right: 14px; }
 /* TabTitle: headlineSmall, semibold. */
-.tab-title { font-size: 24px; font-weight: 600; letter-spacing: -0.5px; margin: 14px 20px 10px 20px; }
+.tab-title { font-size: 18pt; font-weight: 600; letter-spacing: -0.5px; margin: 14px 20px 10px 20px; }
 /* Section labels (CtrlType.Label): the system font, 11, upper case, in the muted tone. */
-.ctrl-label { font-size: 11px; font-weight: 400; letter-spacing: 0; color: var(--ctrl-muted); }
+.ctrl-label { font-size: 8.25pt; font-weight: 400; letter-spacing: 0; color: var(--ctrl-muted); }
 /* Settings groups (Ui.kt Group): the label and footer 16 in from the card's edge. */
 .group-title { margin: 18px 36px 8px 36px; }
 .group-footer { margin: 8px 34px 0 34px; font-size: 0.85em; color: var(--ctrl-muted); }
 .group-body { margin: 0 20px; }
 /* CtrlType.Mono: since "System fonts only" the system font at 12 (only logs and codes stay monospace). */
-.mono { font-size: 12px; }
+.mono { font-size: 9pt; }
 .numeric { font-feature-settings: "tnum"; }
 .poster { border-radius: 14px; background: var(--ctrl-raised); }
 .poster-small { border-radius: 10px; background: var(--ctrl-raised); }
@@ -99,7 +99,7 @@ image.hero { min-width: 72px; min-height: 72px; padding: 0; border-radius: 24px;
 .ctrl-card { padding: 16px; border-radius: 28px; background: var(--card-bg-color); border: none; }
 .stat-value { font-size: 1.5em; font-weight: 700; }
 /* CtrlType.BigNumber: 64, bold, tight. */
-.big-number { font-size: 64px; font-weight: 700; letter-spacing: -3.2px; }
+.big-number { font-size: 48pt; font-weight: 700; letter-spacing: -3.2px; }
 .server-chips button, .filter-chips button { border-radius: 999px; padding: 4px 12px; min-height: 0; }
 .server-chips button:checked, .filter-chips button:checked { background: var(--ctrl-strong); color: var(--ctrl-on-strong); }
 .square-button { min-width: 44px; min-height: 44px; border-radius: 14px; background: var(--card-bg-color); border: 1px solid var(--ctrl-border); padding: 0; }
@@ -118,7 +118,7 @@ image.hero { min-width: 72px; min-height: 72px; padding: 0; border-radius: 24px;
 .pin-key { min-width: 72px; min-height: 60px; border-radius: 999px; font-size: 1.5em; font-weight: 600; }
 .lock-brand { font-size: 0.75em; letter-spacing: 0.15em; color: var(--ctrl-muted); }
 /* The easter egg's bubble (EasterEgg.kt): primary container, fully round, 16 semibold. */
-.egg { padding: 12px 20px; border-radius: 999px; background: var(--ctrl-tab-fill); color: var(--ctrl-tab-ink); font-weight: 600; font-size: 16px; }
+.egg { padding: 12px 20px; border-radius: 999px; background: var(--ctrl-tab-fill); color: var(--ctrl-tab-ink); font-weight: 600; font-size: 12pt; }
 .confetti { font-size: 1.6em; }
 .log-error { color: var(--error-color); }
 .log-warn { color: var(--ctrl-warning); }
@@ -139,21 +139,21 @@ image.hero { min-width: 72px; min-height: 72px; padding: 0; border-radius: 24px;
 .video-row .art.thumb, .rail-card .art.thumb { border-radius: 8px; }
 .shorts-card .art.thumb { border-radius: 8px; }
 .video-card .card-meta { margin: 0 4px 0 12px; }
-.thumb-badge { margin: 6px; padding: 1px 6px; border-radius: 6px; background: alpha(black, 0.78); color: white; font-weight: 700; font-size: 11px; }
+.thumb-badge { margin: 6px; padding: 1px 6px; border-radius: 6px; background: alpha(black, 0.78); color: white; font-weight: 700; font-size: 8.25pt; }
 .thumb-badge.live { background: #E53935; color: white; }
 progressbar.art-progress trough { min-height: 3px; border-radius: 0; background: alpha(white, 0.35); }
 progressbar.art-progress progress { min-height: 3px; border-radius: 0; background: var(--accent-bg-color); }
 button.card-button { padding: 0; margin: 0; background: none; border-radius: 14px; min-height: 0; min-width: 0; box-shadow: none; }
 button.card-button:focus-visible .art { box-shadow: 0 0 0 2px var(--ctrl-accent-text); }
-.card-title { font-weight: 600; font-size: 15px; }
-.row-title { font-weight: 500; font-size: 14px; }
-.card-subtitle { font-size: 12px; color: var(--ctrl-muted); }
+.card-title { font-weight: 600; font-size: 11.25pt; }
+.row-title { font-weight: 500; font-size: 10.5pt; }
+.card-subtitle { font-size: 9pt; color: var(--ctrl-muted); }
 button.card-more { min-width: 32px; min-height: 32px; padding: 0; margin-top: -4px; color: var(--ctrl-muted); }
-.section-title { font-size: 18px; font-weight: 600; }
-.channel-name { font-size: 22px; font-weight: 700; letter-spacing: -0.4px; }
+.section-title { font-size: 13.5pt; font-weight: 600; }
+.channel-name { font-size: 16.5pt; font-weight: 700; letter-spacing: -0.4px; }
 .art.channel-banner { border-radius: 22px; }
 button.subscribe { min-height: 40px; border-radius: 999px; padding: 0 18px; font-weight: 600; background: var(--window-fg-color); color: var(--window-bg-color); }
-button.subscribe.small { min-height: 34px; padding: 0 14px; font-size: 13px; }
+button.subscribe.small { min-height: 34px; padding: 0 14px; font-size: 9.75pt; }
 button.subscribe.on { background: var(--card-bg-color); color: var(--window-fg-color); border: 1px solid var(--ctrl-border); }
 button.lib-chip, togglebutton.lib-chip { border-radius: 999px; padding: 4px 14px; min-height: 0; background: var(--card-bg-color); border: 1px solid var(--ctrl-border); font-weight: 600; }
 searchentry.search-field { min-height: 48px; border-radius: 16px; }
@@ -163,7 +163,7 @@ button.round-action.active { background: var(--accent-bg-color); color: var(--ac
 button.avatar-button { padding: 0; }
 .mini-slot > * { margin: 0 12px 8px 12px; }
 /* The watch page */
-.watch-title { font-size: 19px; font-weight: 700; letter-spacing: -0.3px; }
+.watch-title { font-size: 14.25pt; font-weight: 700; letter-spacing: -0.3px; }
 .like-pill { border-radius: 999px; background: var(--card-bg-color); border: 1px solid var(--ctrl-border); padding: 0 14px; min-height: 40px; }
 .like-pill > box { margin: 0 8px; }
 .like-pill separator { margin: 10px 0; background: var(--ctrl-border); min-width: 1px; }
@@ -171,9 +171,9 @@ button.action-chip { min-height: 40px; border-radius: 999px; padding: 0 14px; ba
 button.action-chip.active { background: var(--accent-bg-color); color: var(--accent-fg-color); border-color: transparent; }
 button.chapter-chip { border-radius: 16px; padding: 8px 12px; background: var(--card-bg-color); border: 1px solid var(--ctrl-border); }
 button.comments-card { padding: 14px 16px; border-radius: 22px; background: var(--card-bg-color); border: none; }
-.comment-author { font-weight: 600; font-size: 13px; }
+.comment-author { font-weight: 600; font-size: 9.75pt; }
 .comment-author.creator { padding: 0 6px; border-radius: 999px; background: var(--ctrl-raised); }
-.comment-text { font-size: 14px; }
+.comment-text { font-size: 10.5pt; }
 .comment-parent { padding: 14px; border-radius: 22px; background: var(--card-bg-color); }
 .heart { color: #E53935; }
 button.replies-button { color: var(--ctrl-accent-text); font-weight: 600; min-height: 28px; padding: 0 6px; }
@@ -181,7 +181,7 @@ button.replies-button { color: var(--ctrl-accent-text); font-weight: 600; min-he
 .player-root { background: #000000; color: #FFFFFF; }
 .player-full .player-root { border-radius: 0; }
 .player-controls { background: linear-gradient(to bottom, alpha(#000000, 0.6) 0%, transparent 30%, transparent 62%, alpha(#000000, 0.7) 100%); transition: opacity 200ms; }
-.player-mono { font-weight: 500; color: #FFFFFF; font-size: 13px; }
+.player-mono { font-weight: 500; color: #FFFFFF; font-size: 9.75pt; }
 button.player-square { min-width: 40px; min-height: 40px; padding: 0; border-radius: 999px; background: alpha(#000000, 0.45); color: #FFFFFF; border: none; }
 button.player-square.player-mid { min-width: 52px; min-height: 52px; -gtk-icon-size: 24px; }
 button.player-play { min-width: 68px; min-height: 68px; border-radius: 999px; background: alpha(#000000, 0.5); color: #FFFFFF; -gtk-icon-size: 34px; }
@@ -190,7 +190,7 @@ scale.player-seek { padding: 6px 0; }
 scale.player-seek trough { min-height: 4px; border-radius: 2px; background: alpha(#FFFFFF, 0.3); }
 scale.player-seek highlight { background: var(--accent-bg-color); border-radius: 2px; }
 scale.player-seek slider { min-width: 14px; min-height: 14px; background: var(--accent-bg-color); border: none; box-shadow: none; margin: -5px; }
-.player-caption { padding: 4px 10px; border-radius: 8px; background: alpha(#000000, 0.72); color: #FFFFFF; font-size: 16px; font-weight: 500; }
+.player-caption { padding: 4px 10px; border-radius: 8px; background: alpha(#000000, 0.72); color: #FFFFFF; font-size: 12pt; font-weight: 500; }
 .player-hint { padding: 12px 20px; border-radius: 16px; background: alpha(#000000, 0.72); color: #FFFFFF; font-size: 1.1em; }
 .player-notice { padding: 6px 8px 6px 14px; border-radius: 14px; background: alpha(#000000, 0.78); color: #FFFFFF; font-weight: 500; }
 button.notice-undo { color: var(--accent-bg-color); font-weight: 700; min-height: 30px; }
@@ -200,8 +200,7 @@ button.player-skip { padding: 10px 18px; border-radius: 999px; background: alpha
 row.selected-row label.title { color: var(--ctrl-accent-text); }
 /* The mini player */
 .mini-player { border-radius: 22px; background: var(--card-bg-color); border: none; }
-.mini-slot-home > .mini-player { margin: 0 12px; background: var(--ctrl-bar); border: 1px solid var(--ctrl-bar-edge); box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4); }
-.mini-slot-home.solid > .mini-player { background: var(--ctrl-highest); }
+.mini-slot-home > .mini-player { margin: 0 12px; background: var(--ctrl-mini); border: 1px solid var(--ctrl-border); box-shadow: none; }
 .mini-video { border-radius: 10px; background: #000000; }
 button.mini-play { min-width: 40px; min-height: 40px; border-radius: 999px; padding: 0; background: var(--ctrl-strong); color: var(--ctrl-on-strong); }
 progressbar.mini-progress trough { min-height: 2px; background: transparent; }
@@ -209,10 +208,10 @@ progressbar.mini-progress progress { min-height: 2px; border-radius: 1px; backgr
 /* Shorts */
 .shorts-page { background: #000000; color: #FFFFFF; }
 .shorts-shade { background: linear-gradient(to bottom, transparent 55%, alpha(#000000, 0.75) 100%); }
-.shorts-title { color: #FFFFFF; font-size: 15px; font-weight: 500; text-shadow: 0 1px 3px black; }
+.shorts-title { color: #FFFFFF; font-size: 11.25pt; font-weight: 500; text-shadow: 0 1px 3px black; }
 .shorts-channel { color: #FFFFFF; font-weight: 700; text-shadow: 0 1px 3px black; }
 button.shorts-side { min-width: 48px; min-height: 48px; border-radius: 999px; padding: 0; background: alpha(#000000, 0.4); color: #FFFFFF; -gtk-icon-size: 22px; }
-.shorts-count { color: #FFFFFF; font-size: 12px; font-weight: 600; margin-bottom: 8px; text-shadow: 0 1px 3px black; }
+.shorts-count { color: #FFFFFF; font-size: 9pt; font-weight: 600; margin-bottom: 8px; text-shadow: 0 1px 3px black; }
 .shorts-paused { color: alpha(#FFFFFF, 0.9); }
 progressbar.shorts-progress trough { min-height: 2px; background: alpha(#FFFFFF, 0.25); border-radius: 0; }
 progressbar.shorts-progress progress { min-height: 2px; background: #FFFFFF; border-radius: 0; }

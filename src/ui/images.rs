@@ -27,7 +27,7 @@ fn cache_file(url: &str) -> std::path::PathBuf {
 }
 
 /// Decoded pictures kept in memory, in bytes (a 1280×720 thumbnail is 3.7 MB decoded).
-const MEMORY_BUDGET: usize = 160 * 1024 * 1024;
+const MEMORY_BUDGET: usize = 64 * 1024 * 1024;
 
 thread_local! {
     static MEMORY_USED: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
@@ -70,6 +70,9 @@ pub async fn texture(url: String) -> Option<gdk::Texture> {
                 }
             }
         }
+        // A few pictures at a time (a long feed doesn't open dozens of connections at once).
+        static SLOTS: std::sync::OnceLock<tokio::sync::Semaphore> = std::sync::OnceLock::new();
+        let _slot = SLOTS.get_or_init(|| tokio::sync::Semaphore::new(6)).acquire().await.ok()?;
         let r = crate::yt::http().get(&u2).send().await.ok()?;
         if !r.status().is_success() {
             return Some(vec![]);

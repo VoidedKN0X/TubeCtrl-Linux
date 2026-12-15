@@ -105,8 +105,9 @@ pub fn page(win: &Window) -> adw::NavigationPage {
     bottom.set_valign(gtk::Align::End);
     let mini_slot = gtk::Box::new(gtk::Orientation::Vertical, 0);
     mini_slot.add_css_class("mini-slot-home");
-    // Both float over the page with the page blurred behind them (blurbar.rs).
-    bottom.append(&crate::ui::blurbar::BlurBar::new(&mini_slot, &stack, 22.0, true));
+    // The mini player floats over the page as the series' glass card (92%, unblurred, as the
+    // Ctrl apps' MiniPlayer on Android); the tab bar blurs the page behind it (blurbar.rs).
+    bottom.append(&mini_slot);
     let bar_blur = crate::ui::blurbar::BlurBar::new(&bar, &stack, 999.0, false);
     bottom.append(&bar_blur);
     let overlay = gtk::Overlay::new();
@@ -153,6 +154,25 @@ pub fn page(win: &Window) -> adw::NavigationPage {
     if let Ok(p) = crate::hook!("TUBECTRL_PAGE") {
         let w = win.clone();
         gtk::glib::timeout_add_local_once(std::time::Duration::from_millis(300), move || crate::ui::open_target(&w, &p));
+    }
+    // TUBECTRL_TEST_SOAK=<secs> (test builds): every few seconds the next tab or screen, for long runs.
+    #[cfg(feature = "testhooks")]
+    if crate::test_mode() {
+        use crate::ui::soak::Step;
+        use std::rc::Rc;
+        let mut steps: Vec<Step> = vec![];
+        for tab in ["home", "subscriptions", "library"] {
+            let s = stack.clone();
+            steps.push((tab, Rc::new(move || s.set_visible_child_name(tab))));
+        }
+        for p in ["search/linux phone", "you", "settings", "channel/@YouTube", "watch/jNQXAC9IVRw", "sponsorblock", "history", "comments/jNQXAC9IVRw", "watch-later", "search/gtk"] {
+            let (w, s) = (win.clone(), stack.clone());
+            steps.push((p, Rc::new(move || {
+                s.set_visible_child_name("home");
+                crate::ui::open_target(&w, p);
+            })));
+        }
+        crate::ui::soak::start(win.widget(), "TUBECTRL_TEST_SOAK", "TUBECTRL_TEST_FONT", steps);
     }
     adw::NavigationPage::builder().title("TubeCtrl").tag("home").child(&overlay).build()
 }

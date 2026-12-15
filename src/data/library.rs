@@ -79,7 +79,7 @@ fn path() -> PathBuf {
 
 thread_local! {
     static LIB: RefCell<Option<Library>> = const { RefCell::new(None) };
-    static WATCHERS: RefCell<Vec<(gtk::glib::WeakRef<gtk::Widget>, std::rc::Rc<dyn Fn()>)>> = const { RefCell::new(Vec::new()) };
+    static WATCHERS: RefCell<Vec<(gtk::glib::WeakRef<gtk::Widget>, std::rc::Weak<dyn Fn()>)>> = const { RefCell::new(Vec::new()) };
 }
 
 fn read() -> Library {
@@ -144,8 +144,8 @@ fn update_quiet(f: impl FnOnce(&mut Library)) {
 fn changed() {
     let list: Vec<_> = WATCHERS.with(|w| {
         let mut w = w.borrow_mut();
-        w.retain(|(r, _)| r.upgrade().is_some());
-        w.iter().map(|(_, f)| f.clone()).collect()
+        w.retain(|(r, f)| r.upgrade().is_some() && f.strong_count() > 0);
+        w.iter().filter_map(|(_, f)| f.upgrade()).collect()
     });
     for f in list {
         f();
@@ -156,7 +156,10 @@ fn changed() {
 pub fn watch(owner: &impl gtk::prelude::IsA<gtk::Widget>, f: impl Fn() + 'static) {
     use gtk::prelude::*;
     let weak = owner.upcast_ref::<gtk::Widget>().downgrade();
-    WATCHERS.with(|w| w.borrow_mut().push((weak, std::rc::Rc::new(f))));
+    // The owner keeps `f` (it goes with the owner's screen, release.rs); the list only a weak reference.
+    let f: std::rc::Rc<dyn Fn()> = std::rc::Rc::new(f);
+    let f = crate::ui::release::tie(owner, f);
+    WATCHERS.with(|w| w.borrow_mut().push((weak, f)));
 }
 
 // ---------------------------------------------------------------- subscriptions
