@@ -232,6 +232,10 @@ fn test_hooks(p: &Rc<Player>) {
             }
         });
     }
+    // TUBECTRL_TEST_VOLUME=3: quiet, for checking the sound on a device at night.
+    if let Some(v) = crate::hook!("TUBECTRL_TEST_VOLUME").ok().and_then(|v| v.parse::<i32>().ok()) {
+        p.engine().set_volume(v);
+    }
     if let Some(secs) = crate::hook!("TUBECTRL_TEST_HANG").ok().and_then(|v| v.parse::<u64>().ok()) {
         let w = Rc::downgrade(p);
         gtk::glib::timeout_add_local_once(std::time::Duration::from_secs(secs), move || {

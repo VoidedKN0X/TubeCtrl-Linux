@@ -82,6 +82,8 @@ pub struct Engine {
     seek_tries: Cell<u32>,
     vol: Cell<i32>,
     user_muted: Cell<bool>,
+    /// TubeCtrl's own volume and mute, inside the pipeline (see `audio_filter`).
+    fader: Option<gst::Element>,
     /// Muted while the start position is sought (DASH/HLS start playing first).
     start_muted: Cell<bool>,
     buffering_pct: Cell<i32>,
@@ -119,6 +121,8 @@ pub struct Engine {
     /// The paintable shows a picture of the newest load. Before that it still holds the previous
     /// video's, and then plain black.
     has_picture: Cell<bool>,
+    /// The stream's own mute was cleared for this start.
+    stream_unmuted: Cell<bool>,
     /// Closed while a DASH/HLS start position waits: the video decoder gets nothing from the beginning
     /// of the stream (see `gate_decoder`).
     gate: Arc<Gate>,
@@ -231,6 +235,32 @@ fn gate_decoder(el: &gst::Element, gate: &Arc<Gate>) {
     });
 }
 
+/// The audio filter: scaletempo (faster or slower keeps the voice's pitch), then a volume element
+/// of TubeCtrl's own, which is returned. Mute (yours, and the silence while a start position is
+/// sought) and the volume are set there, never on the stream the phone's sound server sees: that one
+/// is remembered per app (WirePlumber's restore-stream), so a mute that was on when a video was
+/// replaced or the app closed came back at every start, and TubeCtrl played without sound for good.
+fn audio_filter(playbin: &gst::Element) -> Option<gst::Element> {
+    let tempo = gst::ElementFactory::make("scaletempo").build().ok();
+    let fader = gst::ElementFactory::make("volume").build().ok();
+    let parts: Vec<&gst::Element> = [tempo.as_ref(), fader.as_ref()].into_iter().flatten().collect();
+    match parts.as_slice() {
+        [] => {}
+        [one] => playbin.set_property("audio-filter", *one),
+        _ => {
+            let bin = gst::Bin::new();
+            let linked = bin.add_many(parts.iter().copied()).is_ok() && gst::Element::link_many(parts.iter().copied()).is_ok();
+            let pads = parts[0].static_pad("sink").zip(parts[parts.len() - 1].static_pad("src"));
+            let ghosts = pads.and_then(|(i, o)| Some((gst::GhostPad::builder_with_target(&i).ok()?.name("sink").build(), gst::GhostPad::builder_with_target(&o).ok()?.name("src").build())));
+            match ghosts {
+                Some((i, o)) if linked && bin.add_pad(&i).is_ok() && bin.add_pad(&o).is_ok() => playbin.set_property("audio-filter", &bin),
+                _ => return None,
+            }
+        }
+    }
+    fader
+}
+
 impl Engine {
     /// `hw`: the hardware video decoders may be used.
     pub fn new(hw: bool) -> anyhow::Result<Rc<Engine>> {
@@ -238,9 +268,7 @@ impl Engine {
         // playbin3: dashdemux2 and hlsdemux2 only work there.
         let playbin = gst::ElementFactory::make("playbin3").build()?;
         // Faster or slower speeds keep the voice's pitch.
-        if let Ok(st) = gst::ElementFactory::make("scaletempo").build() {
-            playbin.set_property("audio-filter", &st);
-        }
+        let fader = audio_filter(&playbin);
         let sink = gst::ElementFactory::make("gtk4paintablesink").build().map_err(|_| anyhow::anyhow!("gtk4paintablesink"))?;
         let paintable: gdk::Paintable = sink.property("paintable");
         // With a GL context the frames stay on the GPU.
@@ -289,6 +317,7 @@ impl Engine {
             seek_tries: Cell::new(0),
             vol: Cell::new(100),
             user_muted: Cell::new(false),
+            fader,
             start_muted: Cell::new(false),
             buffering_pct: Cell::new(100),
             _bus: RefCell::new(None),
@@ -308,6 +337,7 @@ impl Engine {
             started: Cell::new(false),
             spent: Cell::new(false),
             has_picture: Cell::new(false),
+            stream_unmuted: Cell::new(false),
             gate: Arc::new(Gate::default()),
         });
         let weak = Rc::downgrade(&e);
@@ -318,6 +348,9 @@ impl Engine {
                 if st.generation == e.load_gen.get() && e.jobs.borrow().is_some() {
                     let pb = &e.playbin;
                     pb.set_property("uri", &st.uri);
+                    // The stream itself is never muted by TubeCtrl: a mute the sound server remembers
+                    // from before (see `audio_filter`) goes when this stream starts.
+                    pb.set_property("mute", false);
                     e.started.set(true);
                     match pb.set_state(gst::State::Paused) {
                         Ok(gst::StateChangeSuccess::NoPreroll) => e.is_live.set(true),
@@ -516,6 +549,7 @@ impl Engine {
         let generation = self.load_gen.get() + 1;
         self.load_gen.set(generation);
         self.loaded_at.set(mono_ms());
+        self.stream_unmuted.set(false);
         self.started.set(false);
         self.has_picture.set(false);
         self.seeking_to.set(None);
@@ -660,6 +694,7 @@ impl Engine {
                 }
                 self.seeking_to.set(None);
                 self.seek_tries.set(0);
+                self.unmute_stream();
                 if self.pending_seek.get().is_none() && self.start_muted.replace(false) {
                     self.apply_mute();
                 }
@@ -727,6 +762,7 @@ impl Engine {
                 if sc.src().map(|s| s == &self.playbin).unwrap_or(false) {
                     if sc.current() == gst::State::Playing {
                         self.state.borrow_mut().buffering = false;
+                        self.unmute_stream();
                     }
                     // Prerolled with a start position waiting: playbin3 doesn't always post
                     // ASYNC_DONE for a DASH manifest, so the first arrival in PAUSED or PLAYING starts the seek.
@@ -877,7 +913,10 @@ impl Engine {
     pub fn set_volume(&self, v: i32) {
         let v = v.clamp(0, 100);
         self.vol.set(v);
-        self.run(move |pb| pb.set_property("volume", v as f64 / 100.0));
+        match &self.fader {
+            Some(f) => f.set_property("volume", v as f64 / 100.0),
+            None => self.run(move |pb| pb.set_property("volume", v as f64 / 100.0)),
+        }
     }
     pub fn muted(&self) -> bool {
         self.user_muted.get()
@@ -886,9 +925,30 @@ impl Engine {
         self.user_muted.set(m);
         self.apply_mute();
     }
+    /// The sound server brings back what it remembered for TubeCtrl when the stream appears: a mute
+    /// from an older version goes here. Once per start.
+    fn unmute_stream(&self) {
+        if !self.stream_unmuted.replace(true) {
+            self.run(|pb| {
+                if pb.property::<bool>("mute") {
+                    super::diag::log("sound", "stream was muted: unmuted");
+                }
+                pb.set_property("mute", false);
+            });
+        }
+    }
+
     fn apply_mute(&self) {
         let m = self.user_muted.get() || self.start_muted.get();
-        self.run(move |pb| pb.set_property("mute", m));
+        match &self.fader {
+            Some(f) => f.set_property("mute", m),
+            // Without the volume element (GStreamer's base plugins missing): only your own mute, and
+            // never the silence of a start, which could be left behind.
+            None => {
+                let m = self.user_muted.get();
+                self.run(move |pb| pb.set_property("mute", m));
+            }
+        }
     }
 
     /// Stops for good: the engine's thread shuts the pipeline down once it's done with what was
