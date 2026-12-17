@@ -232,6 +232,18 @@ fn test_hooks(p: &Rc<Player>) {
             }
         });
     }
+    // TUBECTRL_TEST_STATS=2 writes the engine's state to the diagnostics log every 2 s.
+    if let Some(secs) = crate::hook!("TUBECTRL_TEST_STATS").ok().and_then(|v| v.parse::<u32>().ok()) {
+        let w = Rc::downgrade(p);
+        gtk::glib::timeout_add_seconds_local(secs.max(1), move || match w.upgrade() {
+            Some(p) if !p.closed.get() => {
+                let st = p.state();
+                diag::log("state", &format!("pos={}s playing={} {}", st.position_ms / 1000, st.play_when_ready, p.engine().diag_stats()));
+                gtk::glib::ControlFlow::Continue
+            }
+            _ => gtk::glib::ControlFlow::Break,
+        });
+    }
     // TUBECTRL_TEST_VOLUME=3: quiet, for checking the sound on a device at night.
     if let Some(v) = crate::hook!("TUBECTRL_TEST_VOLUME").ok().and_then(|v| v.parse::<i32>().ok()) {
         p.engine().set_volume(v);

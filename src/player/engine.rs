@@ -478,6 +478,9 @@ impl Engine {
             out.push_str(&format!(" rendered={} dropped={}", st.get::<u64>("rendered").unwrap_or(0), st.get::<u64>("dropped").unwrap_or(0)));
         }
         out.push_str(&format!(" qos={}", self.qos_dropped.get()));
+        if let Some(f) = &self.fader {
+            out.push_str(&format!(" muted={} volume={:.2}", f.property::<bool>("mute"), f.property::<f64>("volume")));
+        }
         out
     }
 
