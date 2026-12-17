@@ -26,6 +26,14 @@ static RELAY: OnceLock<Option<Relay>> = OnceLock::new();
 /// Registered addresses: number → (address, user agent).
 static URLS: Mutex<Option<HashMap<u32, (String, String)>>> = Mutex::new(None);
 
+/// How many requests YouTube refused (403) so far. GStreamer doesn't report a refusal of the first
+/// request of a stream, so the player looks here.
+static REFUSALS: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+
+pub fn refusals() -> u32 {
+    REFUSALS.load(std::sync::atomic::Ordering::SeqCst)
+}
+
 /// No data for this long while GStreamer wants more: the connection is dead.
 const UPSTREAM_STALL: std::time::Duration = std::time::Duration::from_secs(8);
 
@@ -109,6 +117,17 @@ async fn serve(mut sock: TcpStream, secret: &str) -> anyhow::Result<()> {
             }
         }
     }
+    // For checking on a device: TUBECTRL_TEST_REFUSE=15 answers 403 for the first client's addresses
+    // from 15 s after the first request on, as YouTube does now and then.
+    if let Some(after) = crate::hook!("TUBECTRL_TEST_REFUSE").ok().and_then(|v| v.parse::<u64>().ok()).filter(|_| crate::test_mode()) {
+        static FIRST: OnceLock<std::time::Instant> = OnceLock::new();
+        if FIRST.get_or_init(std::time::Instant::now).elapsed().as_secs() >= after && url.contains("c=VISIONOS") {
+            super::diag::log("relay", "test: refused");
+            REFUSALS.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            sock.write_all(b"HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\nConnection: close\r\n\r\n").await?;
+            return Ok(());
+        }
+    }
     let resp = match req.send().await {
         Ok(r) => r,
         Err(_) => {
@@ -117,6 +136,9 @@ async fn serve(mut sock: TcpStream, secret: &str) -> anyhow::Result<()> {
         }
     };
     let status = resp.status();
+    if status.as_u16() == 403 {
+        REFUSALS.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+    }
     if !status.is_success() {
         super::diag::log("relay", &format!("status={}", status.as_u16()));
     }

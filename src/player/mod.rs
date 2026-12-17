@@ -36,6 +36,8 @@ const STUCK_MS: i64 = 12_000;
 const KICK_MS: i64 = 3_000;
 /// A video that has no length yet this long after starting is started again.
 const START_MS: i64 = 7_000;
+/// How often a video's addresses are asked for again after playback errors.
+const MAX_ASKS: u32 = 2;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Mode {
@@ -90,7 +92,12 @@ pub struct Player {
     closed: Cell<bool>,
     inhibit: Cell<u32>,
     last_saved: Cell<i64>,
-    reresolved: Cell<bool>,
+    /// How often this video's addresses were asked for again after an error.
+    reresolved: Cell<u32>,
+    /// The relay's count of refused requests when this video was started.
+    refusals: Cell<u32>,
+    /// New addresses were asked for and aren't there yet.
+    asking: Cell<bool>,
     // The watchdog (from JellyCtrl).
     progress_at: Cell<i64>,
     progress_sig: Cell<(i64, i32)>,
@@ -170,7 +177,9 @@ fn ensure(win: &Window) -> Option<Rc<Player>> {
         closed: Cell::new(false),
         inhibit: Cell::new(0),
         last_saved: Cell::new(0),
-        reresolved: Cell::new(false),
+        reresolved: Cell::new(0),
+        refusals: Cell::new(0),
+        asking: Cell::new(false),
         progress_at: Cell::new(now_ms()),
         progress_sig: Cell::new((0, 0)),
         recoveries: Cell::new(0),
@@ -366,16 +375,13 @@ impl Player {
     fn on_engine_change(self: &Rc<Self>) {
         let st = self.state();
         if let Some(e) = st.error.clone() {
-            // Addresses expire after some hours, and YouTube may refuse one: ask again once.
-            if !self.reresolved.get() && self.error.borrow().is_none() {
-                self.reresolved.set(true);
-                let pos = st.position_ms;
+            if self.asking.get() {
+                return;
+            }
+            // Addresses expire after some hours, and YouTube may refuse one: ask again, twice at most.
+            if self.reresolved.get() < MAX_ASKS && self.error.borrow().is_none() {
                 tracing::warn!("player: playback error ({e}), asking YouTube again");
-                diag::log("error", &format!("action=re-resolve pos={}s", pos / 1000));
-                if let Some(v) = self.current_video() {
-                    let me = self.clone();
-                    gtk::glib::idle_add_local_once(move || me.load(&v, Some(pos)));
-                }
+                self.ask_again(st.position_ms);
                 return;
             }
             if self.error.borrow().is_none() {
@@ -393,6 +399,23 @@ impl Player {
             self.keep_awake(want);
         }
         self.changed();
+    }
+
+    /// New addresses for this video, from another of our clients first: the one that gave the refused
+    /// or broken ones mostly gets the same answer again.
+    fn ask_again(self: &Rc<Self>, pos: i64) {
+        // The old pipeline may report more than one error: one question is enough.
+        if self.asking.replace(true) {
+            return;
+        }
+        self.reresolved.set(self.reresolved.get() + 1);
+        diag::log("error", &format!("action=re-resolve pos={}s", pos / 1000));
+        let Some(v) = self.current_video() else { return };
+        if let Some(s) = self.current_streams() {
+            crate::yt::clients::refused(&v.id, &s.source);
+        }
+        let me = self.clone();
+        gtk::glib::idle_add_local_once(move || me.load(&v, Some(pos)));
     }
 
     /// Leaves the current engine behind (its thread may never come back from a stuck decoder) and
@@ -421,6 +444,7 @@ impl Player {
         self.load_gen.set(generation);
         let same = self.video.borrow().as_ref().is_some_and(|x| x.id == v.id);
         if !same {
+            self.asking.set(false);
             self.report_watched();
             self.marked.set(false);
             self.save_position();
@@ -435,7 +459,7 @@ impl Player {
             self.height_override.set(None);
             self.shown_full_label.set(false);
             self.recoveries.set(0);
-            self.reresolved.set(false);
+            self.reresolved.set(0);
             // The next Short: the one swiped away stops now, not when the next one's streams are known.
             if self.mode.get() == Mode::Short {
                 self.engine().halt();
@@ -460,6 +484,7 @@ impl Player {
             if me.load_gen.get() != generation || me.closed.get() {
                 return;
             }
+            me.asking.set(false);
             match r {
                 Ok(s) => me.start(s, resume.unwrap_or(0), generation),
                 Err(e) => {
@@ -536,8 +561,13 @@ impl Player {
         let caption_tracks = s.captions.clone();
         self.streams.replace(Some(s));
         self.progress_at.set(now_ms());
+        self.refusals.set(relay::refusals());
         let (start_ms, speed) = if live { (0, 1.0) } else { (start_ms, self.speed.get()) };
-        self.engine().load(LoadRequest { url: uri, start_ms, paused: false, speed });
+        let video = live || self.choice.borrow().as_ref().is_some_and(|c| c.video.is_some());
+        if self.engine().spent() {
+            self.replace_engine();
+        }
+        self.engine().load(LoadRequest { url: uri, start_ms, paused: false, speed, video });
         self.loading.set(false);
         // Captions as set (or as chosen for the previous video).
         if self.caption_lang.borrow().is_none() {
@@ -783,7 +813,7 @@ impl Player {
     pub fn retry(self: &Rc<Self>) {
         let v = self.video.borrow().clone();
         if let Some(v) = v {
-            self.reresolved.set(false);
+            self.reresolved.set(0);
             self.recoveries.set(0);
             let pos = self.state().position_ms;
             self.replace_engine();
@@ -989,6 +1019,12 @@ impl Player {
             e.play();
             return;
         }
+        // The stream's first request was refused: GStreamer keeps quiet about that.
+        if waiting && st.duration_ms <= 0 && relay::refusals() != self.refusals.get() && self.reresolved.get() < MAX_ASKS {
+            self.refusals.set(relay::refusals());
+            self.ask_again(st.position_ms);
+            return;
+        }
         // A DASH start that never got going (playbin3 now and then never finishes prerolling on
         // the phone; a fresh pipeline then starts at once): no length known after 7 s.
         let never_started = waiting && !self.is_live() && st.duration_ms <= 0 && e.loaded_at() > 0 && now - e.loaded_at() > START_MS;
@@ -1026,7 +1062,7 @@ impl Player {
             self.notice.replace(Some(Notice { text: t("Playback got stuck - starting again").into(), undo: None, until: now + 4000 }));
             // The second time with new addresses from YouTube.
             if step == 1 {
-                self.reresolved.set(false);
+                self.reresolved.set(0);
                 if let Some(v) = self.current_video() {
                     self.streams.replace(None);
                     self.load(&v, Some(st.position_ms));

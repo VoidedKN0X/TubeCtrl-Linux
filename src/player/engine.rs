@@ -42,6 +42,8 @@ pub struct LoadRequest {
     pub paused: bool,
     /// Playback speed (1.0 = normal).
     pub speed: f64,
+    /// There's a picture (not sound only).
+    pub video: bool,
 }
 
 const NET_BUFFER_NS: i64 = 30_000_000_000;
@@ -111,6 +113,9 @@ pub struct Engine {
     loaded_at: Cell<i64>,
     /// The newest load has been started (what the paintable gets from now on belongs to it).
     started: Cell<bool>,
+    /// A start was given up before any decoder was there. GStreamer 1.28's playbin3 aborts the
+    /// program when such a pipeline starts again ("Padname src_0 is not unique"): it needs replacing.
+    spent: Cell<bool>,
     /// The paintable shows a picture of the newest load. Before that it still holds the previous
     /// video's, and then plain black.
     has_picture: Cell<bool>,
@@ -123,12 +128,18 @@ pub struct Engine {
 #[derive(Default)]
 struct Gate {
     closed: std::sync::atomic::AtomicBool,
+    /// Closed from the next start on.
+    wanted: std::sync::atomic::AtomicBool,
     /// The main loop was told that the decoder is there and the seek can go.
     told: std::sync::atomic::AtomicBool,
     /// The DASH/HLS demuxer, which takes the seek before anything is shown.
     demuxer: std::sync::Mutex<Option<gst::Element>>,
     /// A flushing seek of this video can hang the V4L2 decoder for good (see `watch_buffer_size`).
     flush_hangs: std::sync::atomic::AtomicBool,
+    /// Whether it can isn't known yet: a V4L2 decoder is there, its first picture isn't.
+    flush_unknown: std::sync::atomic::AtomicBool,
+    /// A decoder was plugged in since the last start.
+    decoding: std::sync::atomic::AtomicBool,
 }
 
 /// GStreamer (seen with 1.28.9) flushes a V4L2 decoder with its buffer pool locked. A buffer whose
@@ -145,6 +156,7 @@ fn watch_buffer_size(el: &gst::Element, gate: &Arc<Gate>) {
             let pool: Option<gst::BufferPool> = unsafe { gst::glib::translate::from_glib_none((*b.as_ptr()).pool) };
             let size = pool.and_then(|p| p.config().params()).map(|(_, size, _, _)| size as usize).unwrap_or(0);
             // Its size is trimmed now; on the way back to the pool it gets all of its memory again.
+            gate.flush_unknown.store(false, Ordering::SeqCst);
             if size > 0 && size != b.maxsize() {
                 gate.flush_hangs.store(true, Ordering::SeqCst);
                 super::diag::log("decoder", &format!("seeks=restart pool={size} buffer={}", b.maxsize()));
@@ -294,6 +306,7 @@ impl Engine {
             targets_queued: Arc::new(std::sync::atomic::AtomicUsize::new(0)),
             loaded_at: Cell::new(0),
             started: Cell::new(false),
+            spent: Cell::new(false),
             has_picture: Cell::new(false),
             gate: Arc::new(Gate::default()),
         });
@@ -344,8 +357,10 @@ impl Engine {
                     }
                 }
                 if klass.contains("Decoder") && klass.contains("Video") {
+                    gate.decoding.store(true, Ordering::SeqCst);
                     gate_decoder(el, &gate);
                     if name.starts_with("v4l2") {
+                        gate.flush_unknown.store(true, Ordering::SeqCst);
                         watch_buffer_size(el, &gate);
                     }
                 }
@@ -485,8 +500,19 @@ impl Engine {
         s
     }
 
+    /// This engine can't start anything again: use a new one.
+    pub fn spent(&self) -> bool {
+        self.spent.get() || self.gave_up()
+    }
+
+    /// Started, and no video decoder came so far.
+    fn gave_up(&self) -> bool {
+        self.started.get() && self.req.borrow().as_ref().is_some_and(|r| r.video) && self.adaptive.get() && !self.gate.decoding.load(Ordering::SeqCst)
+    }
+
     /// Loads `req` (stops what played before).
     pub fn load(&self, req: LoadRequest) {
+        self.spent.set(self.spent());
         let generation = self.load_gen.get() + 1;
         self.load_gen.set(generation);
         self.loaded_at.set(mono_ms());
@@ -521,7 +547,7 @@ impl Engine {
         if let Ok(mut l) = self.elements.lock() {
             l.clear();
         }
-        let gated = adaptive && sought;
+        self.gate.wanted.store(adaptive && sought, Ordering::SeqCst);
         self.req.replace(Some(req));
         let gate = self.gate.clone();
         let starts = self.starts.clone();
@@ -535,7 +561,9 @@ impl Engine {
             }
             gate.told.store(false, Ordering::SeqCst);
             gate.flush_hangs.store(false, Ordering::SeqCst);
-            gate.closed.store(gated, Ordering::SeqCst);
+            gate.flush_unknown.store(false, Ordering::SeqCst);
+            gate.decoding.store(false, Ordering::SeqCst);
+            gate.closed.store(gate.wanted.load(Ordering::SeqCst), Ordering::SeqCst);
             let (done, wait) = std::sync::mpsc::channel();
             if starts.send_blocking(Start { generation, uri, done }).is_ok() {
                 // Nothing else touches the pipeline until the main loop has started it.
@@ -556,6 +584,7 @@ impl Engine {
 
     /// Stops what plays because something else is about to be loaded (its address isn't known yet).
     pub fn halt(&self) {
+        self.spent.set(self.spent());
         self.load_gen.set(self.load_gen.get() + 1);
         self.started.set(false);
         self.has_picture.set(false);
@@ -586,6 +615,9 @@ impl Engine {
         }
         let tries = self.seek_tries.get() + 1;
         self.seek_tries.set(tries);
+        if tries <= 3 && self.restart_at(ms) {
+            return;
+        }
         super::diag::log("seek-retry", &format!("to={}s try={tries}", ms / 1000));
         if tries > 3 {
             if self.start_muted.replace(false) {
@@ -635,6 +667,9 @@ impl Engine {
                     self.set_show_preroll(true);
                 }
                 if let Some(ms) = self.pending_seek.take() {
+                    if self.restart_at(ms) {
+                        return;
+                    }
                     self.seeking_to.set(Some(ms));
                     self.seek_since.set(mono_ms());
                     // ACCURATE like every other seek: the resume point, not the keyframe before it.
@@ -697,7 +732,7 @@ impl Engine {
                     // ASYNC_DONE for a DASH manifest, so the first arrival in PAUSED or PLAYING starts the seek.
                     if sc.pending() == gst::State::VoidPending && sc.current() >= gst::State::Paused && self.pending_seek.get().is_some() && self.seeking_to.get().is_none() {
                         super::diag::log("prerolled", "via=state-changed");
-                        if let Some(ms) = self.pending_seek.take() {
+                        if let Some(ms) = self.pending_seek.take().filter(|ms| !self.restart_at(*ms)) {
                             self.seeking_to.set(Some(ms));
                             self.seek_since.set(mono_ms());
                             let speed = self.state.borrow().speed;
@@ -778,6 +813,13 @@ impl Engine {
         self.state.borrow_mut().ended = false;
         let (_, cur, _) = self.playbin.state(gst::ClockTime::ZERO);
         if cur < gst::State::Paused || self.pending_seek.get().is_some() {
+            // Still starting: it starts there.
+            if self.adaptive.get() {
+                self.gate.wanted.store(true, Ordering::SeqCst);
+                if !self.gate.decoding.load(Ordering::SeqCst) {
+                    self.gate.closed.store(true, Ordering::SeqCst);
+                }
+            }
             self.pending_seek.set(Some(ms));
             return;
         }
@@ -808,7 +850,15 @@ impl Engine {
 
     /// Goes to `ms` by starting this video again there, when a flushing seek could hang its decoder.
     fn restart_at(&self, ms: i64) -> bool {
-        if !self.gate.flush_hangs.load(Ordering::SeqCst) || !self.adaptive.get() {
+        if self.gave_up() {
+            // Still starting: it starts there instead.
+            self.gate.closed.store(true, Ordering::SeqCst);
+            self.pending_seek.set(Some(ms));
+            self.changed();
+            return true;
+        }
+        let g = &self.gate;
+        if !(g.flush_hangs.load(Ordering::SeqCst) || g.flush_unknown.load(Ordering::SeqCst)) || !self.adaptive.get() {
             return false;
         }
         let Some(req) = self.req.borrow().clone() else { return false };

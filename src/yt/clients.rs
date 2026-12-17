@@ -122,6 +122,28 @@ fn builtin_players() -> Vec<ClientSpec> {
     ]
 }
 
+/// Clients whose addresses YouTube refused while a video played: (video, client key).
+static REFUSED: Mutex<Vec<(String, String)>> = Mutex::new(Vec::new());
+
+/// YouTube refused what `key` handed out for `video`: the other clients are asked first from now on.
+pub fn refused(video: &str, key: &str) {
+    if let Ok(mut r) = REFUSED.lock() {
+        r.retain(|(v, k)| !(v == video && k == key));
+        r.push((video.to_string(), key.to_string()));
+        if r.len() > 50 {
+            r.remove(0);
+        }
+    }
+}
+
+/// [players] for one video: the clients refused for it last, the longest ago first among them.
+pub fn players_for(video: &str) -> Vec<ClientSpec> {
+    let refused: Vec<String> = REFUSED.lock().map(|r| r.iter().filter(|(v, _)| v == video).map(|(_, k)| k.clone()).collect()).unwrap_or_default();
+    let mut list = players();
+    list.sort_by_key(|c| refused.iter().position(|k| *k == c.key).map_or(0, |i| i + 1));
+    list
+}
+
 static LAST_GOOD: Mutex<Option<String>> = Mutex::new(None);
 
 /// The player clients to try, in order: the one that worked last first, then the rest. The
@@ -163,5 +185,23 @@ pub fn player_keys() -> Vec<String> {
 pub fn worked(key: &str) {
     if let Ok(mut g) = LAST_GOOD.lock() {
         *g = Some(key.to_string());
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_refused_client_is_asked_last_for_that_video() {
+        let first = players()[0].key.clone();
+        refused("testvideo01", &first);
+        let order: Vec<String> = players_for("testvideo01").into_iter().map(|c| c.key).collect();
+        assert_eq!(order.last(), Some(&first));
+        assert_eq!(order.len(), players().len());
+        // Refused next: the first one comes before it again.
+        refused("testvideo01", &order[0]);
+        assert_eq!(players_for("testvideo01").last().map(|c| c.key.clone()), Some(order[0].clone()));
+        assert_eq!(players_for("othervideo1")[0].key, players()[0].key);
     }
 }

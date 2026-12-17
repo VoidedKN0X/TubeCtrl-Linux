@@ -215,7 +215,7 @@ pub async fn streams(id: &str) -> anyhow::Result<Streams> {
     let mut first_error: Option<String> = None;
     let mut retried_visitor = false;
     let mut no_connection = None;
-    let list = clients::players();
+    let list = clients::players_for(id);
     let mut i = 0;
     while i < list.len() {
         let c = &list[i];
