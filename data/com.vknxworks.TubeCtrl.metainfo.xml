@@ -68,6 +68,12 @@
     <content_attribute id="language-profanity">moderate</content_attribute>
   </content_rating>
   <releases>
+    <release version="1.0.7" date="2026-12-17">
+      <description>
+        <p>Choosing a video quality, sound only or a dubbed track no longer crashes the app. Swiping between Shorts no longer shows the previous video and a black flash: the next one's picture stays until it plays. Videos at 480p no longer hang when you resume or seek, and when YouTube refuses a video the app tries another way by itself. Home says so when YouTube can't be reached, and messages appear above the tab bar. The app lock is harder to get around: it stays on when its settings file is removed, locks with the phone's screen (not while something plays), and Forgot PIN asks for the phone's password first. The Google sign-in page only opens Google's and YouTube's own pages.</p>
+      </description>
+      <url type="details">https://github.com/VoidedKN0X/TubeCtrl-Linux/releases/tag/v1.0.7</url>
+    </release>
     <release version="1.0.6" date="2026-12-16">
       <description>
         <p>Final review on a real phone: layout and text fixes (labels no longer cut off, in all four languages), lower idle CPU use where found, and screenshots for GNOME Software. Details in the commits.</p>
