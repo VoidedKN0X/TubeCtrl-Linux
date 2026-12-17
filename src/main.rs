@@ -49,6 +49,11 @@ pub fn test_mode() -> bool {
     *T.get_or_init(|| crate::hook!("TUBECTRL_TEST").ok().map(std::ffi::OsString::from).is_some())
 }
 
+/// A test instance or cargo test that talks to a local mock instead of YouTube.
+pub fn test_mode_mocked() -> bool {
+    hook!("TUBECTRL_INNERTUBE_BASE").is_ok()
+}
+
 /// The application ID (also the keyring items' "application" attribute).
 pub fn app_id() -> &'static str {
     if test_mode() { "com.vknxworks.TubeCtrl.Test" } else { APP_ID }
@@ -80,11 +85,29 @@ fn main() -> gtk::glib::ExitCode {
     tracing_subscriber::fmt()
         .with_env_filter(tracing_subscriber::EnvFilter::try_from_env("TUBECTRL_LOG").unwrap_or_else(|_| "warn".into()))
         .init();
+    data::guard::harden_process();
     let _ = rt::rt();
+    // The app lock's state in the keyring and in the app's files are brought in line, off the start
+    // path (it asks the keyring). A lock that was taken off by deleting a file comes back on.
+    std::thread::spawn(|| {
+        if data::lock::reconcile() {
+            gtk::glib::MainContext::default().invoke(|| {
+                ui::lock::on_foreground();
+            });
+        }
+    });
     let _ = gst::init();
     gio::resources_register_include!("tubectrl.gresource").expect("bundled resources");
     let app = adw::Application::builder().application_id(app_id()).flags(gio::ApplicationFlags::HANDLES_OPEN | gio::ApplicationFlags::HANDLES_COMMAND_LINE).build();
     app.connect_startup(|app| {
+        // The phone locks its screen or goes to sleep: TubeCtrl locks with it, except while something
+        // plays (sound only goes on with the screen off).
+        data::guard::on_screen_lock(|| {
+            let playing = player::active().is_some_and(|p| p.state().play_when_ready);
+            if data::lock::enabled() && data::lock::is_open() && !playing {
+                ui::lock::lock_now();
+            }
+        });
         let p = data::prefs::load();
         // For checking screens on a device: TUBECTRL_THEME=light|dark|black overrides the setting.
         let theme = crate::hook!("TUBECTRL_THEME").unwrap_or(p.theme.clone());

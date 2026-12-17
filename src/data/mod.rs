@@ -3,6 +3,7 @@ pub mod account;
 pub mod browser_cookies;
 pub mod defaults;
 pub mod import;
+pub mod guard;
 pub mod keys;
 pub mod library;
 pub mod lock;

@@ -526,5 +526,6 @@
 "Save playback diagnostics": "Wiedergabediagnose speichern",
 "Keeps a small technical log of video playback on this phone, for bug reports": "Führt auf diesem Telefon ein kleines technisches Protokoll der Videowiedergabe, für Fehlerberichte",
 "Run in the background": "Im Hintergrund ausführen",
-"New-video notifications and background playback while TubeCtrl is closed. Off: closing TubeCtrl quits it": "Benachrichtigungen über neue Videos und Wiedergabe im Hintergrund, während TubeCtrl geschlossen ist. Aus: Schließen beendet TubeCtrl"
+"New-video notifications and background playback while TubeCtrl is closed. Off: closing TubeCtrl quits it": "Benachrichtigungen über neue Videos und Wiedergabe im Hintergrund, während TubeCtrl geschlossen ist. Aus: Schließen beendet TubeCtrl",
+"Only Google's and YouTube's own pages open here.": "Hier öffnen sich nur Seiten von Google und YouTube selbst."
 }

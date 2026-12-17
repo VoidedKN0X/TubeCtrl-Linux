@@ -202,6 +202,16 @@ impl Window {
         let label = gtk::Label::builder().label(t).wrap(true).wrap_mode(gtk::pango::WrapMode::WordChar).max_width_chars(34).justify(gtk::Justification::Center).build();
         toast.set_custom_title(Some(&label));
         toast.set_timeout(4);
+        // Over the floating tab bar (and the mini player on it) while the tabs show, not on it.
+        let tabs = self.0.nav.visible_page().and_then(|p| p.tag()).is_some_and(|t| t == "home");
+        let mini = self.0.home_slot.borrow().as_ref().and_then(|w| w.upgrade()).is_some_and(|b| b.height() > 0);
+        for (class, on) in [("above-bar", tabs && !mini), ("above-mini", tabs && mini)] {
+            if on {
+                self.0.toasts.add_css_class(class);
+            } else {
+                self.0.toasts.remove_css_class(class);
+            }
+        }
         self.0.toasts.add_toast(toast);
     }
     pub fn set_tabs(&self, s: Option<adw::ViewStack>) {

@@ -142,7 +142,12 @@ pub fn reset_visitor() {
 /// POSTs `body` (plus the client context) to InnerTube's `endpoint` ("browse", "next", "search",
 /// "player", "reel/reel_watch_sequence", …) as `client`.
 pub async fn call(endpoint: &str, client: &ClientSpec, mut body: Value) -> anyhow::Result<Value> {
-    let vd = visitor_data().await.unwrap_or_default();
+    let vd = match visitor_data().await {
+        Ok(v) => v,
+        // No connection: the request itself would only wait for the same answer.
+        Err(e) if e.downcast_ref::<reqwest::Error>().is_some_and(reqwest::Error::is_connect) && !crate::test_mode_mocked() => return Err(e),
+        Err(_) => String::new(),
+    };
     let mut ctx = client.context(&region());
     if !vd.is_empty() {
         ctx["client"]["visitorData"] = json!(vd);

@@ -199,8 +199,13 @@ pub fn watched(v: &Video) {
         return;
     }
     update(|l| {
-        l.history.retain(|h| h.video.id != v.id);
-        l.history.insert(0, HistoryEntry { video: v.clone(), watched_at: now() });
+        let known = l.history.iter().position(|h| h.video.id == v.id).map(|i| l.history.remove(i).video);
+        // Opened from a link (only its ID known yet): what was known about it stays.
+        let video = match known {
+            Some(k) if v.title.is_empty() => k,
+            _ => v.clone(),
+        };
+        l.history.insert(0, HistoryEntry { video, watched_at: now() });
         l.history.truncate(HISTORY_MAX);
     });
 }

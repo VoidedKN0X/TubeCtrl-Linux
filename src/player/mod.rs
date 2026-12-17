@@ -100,8 +100,6 @@ pub struct Player {
     shown_full_label: Cell<bool>,
     /// Signed in: this video was reported watched to your account.
     marked: Cell<bool>,
-    /// When the engine was last given a stream (monotonic ms).
-    started_at: Cell<i64>,
 }
 
 thread_local! {
@@ -180,7 +178,6 @@ fn ensure(win: &Window) -> Option<Rc<Player>> {
         software_only: Cell::new(!hw),
         shown_full_label: Cell::new(false),
         marked: Cell::new(false),
-        started_at: Cell::new(0),
     });
     ACTIVE.with(|a| a.replace(Some(p.clone())));
     p.wire_engine();
@@ -213,6 +210,16 @@ fn test_hooks(p: &Rc<Player>) {
             if let Some(p) = w.upgrade() {
                 tracing::info!("test: seek to {ms} ms");
                 p.seek_to(ms);
+            }
+        });
+    }
+    // TUBECTRL_TEST_QUALITY="8:360,16:auto" chooses a quality as the menu does.
+    for (secs, h) in crate::hook!("TUBECTRL_TEST_QUALITY").unwrap_or_default().split(',').filter_map(|s| s.split_once(':')).filter_map(|(a, b)| Some((a.parse::<u64>().ok()?, b.parse::<u32>().ok()))) {
+        let w = Rc::downgrade(p);
+        gtk::glib::timeout_add_local_once(std::time::Duration::from_secs(secs), move || {
+            if let Some(p) = w.upgrade() {
+                tracing::info!("test: quality {h:?}");
+                p.set_quality(h);
             }
         });
     }
@@ -324,6 +331,16 @@ impl Player {
         mpris::update(&mpris_state(self));
     }
 
+    /// Copies of what plays. Always through these before loading again: in
+    /// `if let Some(s) = self.streams.borrow().clone() { … }` the borrow lasts for the whole block, and
+    /// `start`/`load` put new values in the same cells (that was the crash on choosing a quality).
+    fn current_streams(&self) -> Option<Streams> {
+        self.streams.borrow().clone()
+    }
+    fn current_video(&self) -> Option<Video> {
+        self.video.borrow().clone()
+    }
+
     pub fn state(&self) -> EngineState {
         self.engine().state()
     }
@@ -355,7 +372,7 @@ impl Player {
                 let pos = st.position_ms;
                 tracing::warn!("player: playback error ({e}), asking YouTube again");
                 diag::log("error", &format!("action=re-resolve pos={}s", pos / 1000));
-                if let Some(v) = self.video.borrow().clone() {
+                if let Some(v) = self.current_video() {
                     let me = self.clone();
                     gtk::glib::idle_add_local_once(move || me.load(&v, Some(pos)));
                 }
@@ -419,6 +436,10 @@ impl Player {
             self.shown_full_label.set(false);
             self.recoveries.set(0);
             self.reresolved.set(false);
+            // The next Short: the one swiped away stops now, not when the next one's streams are known.
+            if self.mode.get() == Mode::Short {
+                self.engine().halt();
+            }
         }
         self.video.replace(Some(v.clone()));
         self.notice.replace(None);
@@ -471,7 +492,7 @@ impl Player {
             v.live = s.live;
         }
         if self.mode.get() == Mode::Video {
-            if let Some(v) = self.video.borrow().clone() {
+            if let Some(v) = self.current_video() {
                 library::watched(&v);
             }
         }
@@ -515,13 +536,8 @@ impl Player {
         let caption_tracks = s.captions.clone();
         self.streams.replace(Some(s));
         self.progress_at.set(now_ms());
-        self.started_at.set(now_ms());
-        self.engine().load(LoadRequest { url: uri, start_ms: if live { 0 } else { start_ms }, paused: false });
-        let sp = self.speed.get();
-        if (sp - 1.0).abs() > 0.01 && !live {
-            let e = self.engine();
-            gtk::glib::timeout_add_local_once(std::time::Duration::from_millis(1500), move || e.set_speed(sp));
-        }
+        let (start_ms, speed) = if live { (0, 1.0) } else { (start_ms, self.speed.get()) };
+        self.engine().load(LoadRequest { url: uri, start_ms, paused: false, speed });
         self.loading.set(false);
         // Captions as set (or as chosen for the previous video).
         if self.caption_lang.borrow().is_none() {
@@ -611,10 +627,14 @@ impl Player {
 
     /// Reloads the same video where it is (another quality, sound only, another audio track).
     pub fn reload_here(self: &Rc<Self>) {
-        let pos = self.state().position_ms;
-        if let Some(s) = self.streams.borrow().clone() {
+        let st = self.state();
+        if let Some(s) = self.current_streams() {
             let g = self.load_gen.get();
-            self.start(s, pos, g);
+            self.start(s, st.position_ms, g);
+            // Paused stays paused.
+            if !st.play_when_ready && !st.ended {
+                self.engine().pause();
+            }
         }
     }
 
@@ -971,13 +991,13 @@ impl Player {
         }
         // A DASH start that never got going (playbin3 now and then never finishes prerolling on
         // the phone; a fresh pipeline then starts at once): no length known after 7 s.
-        let never_started = waiting && !self.is_live() && st.duration_ms <= 0 && self.started_at.get() > 0 && now - self.started_at.get() > START_MS;
+        let never_started = waiting && !self.is_live() && st.duration_ms <= 0 && e.loaded_at() > 0 && now - e.loaded_at() > START_MS;
         if active && never_started && self.recoveries.get() < 4 {
             self.recoveries.set(self.recoveries.get() + 1);
             diag::log("watchdog", &format!("reason=never-started action=restart try={} {}", self.recoveries.get(), e.diag_stats()));
             self.replace_engine();
             let pos = st.position_ms;
-            if let Some(s) = self.streams.borrow().clone() {
+            if let Some(s) = self.current_streams() {
                 self.start(s, pos, self.load_gen.get());
             }
             return;
@@ -1007,13 +1027,13 @@ impl Player {
             // The second time with new addresses from YouTube.
             if step == 1 {
                 self.reresolved.set(false);
-                if let Some(v) = self.video.borrow().clone() {
+                if let Some(v) = self.current_video() {
                     self.streams.replace(None);
                     self.load(&v, Some(st.position_ms));
                     return;
                 }
             }
-            if let Some(s) = self.streams.borrow().clone() {
+            if let Some(s) = self.current_streams() {
                 self.start(s, st.position_ms, self.load_gen.get());
             }
         } else {
@@ -1152,4 +1172,20 @@ pub(crate) fn mpris_raise() {
 }
 pub(crate) fn mpris_state_now() -> mpris::State {
     active().map(|p| mpris_state(&p)).unwrap_or_default()
+}
+
+#[cfg(test)]
+mod tests {
+    /// Choosing a quality crashed: `if let Some(s) = self.streams.borrow().clone() { self.start(s, …) }`
+    /// keeps the borrow for the whole block, and `start` replaces the streams. No such block may come
+    /// back in the player.
+    #[test]
+    fn no_block_runs_with_a_cell_borrowed() {
+        let src = include_str!("mod.rs").split("#[cfg(test)]").next().unwrap();
+        for (i, l) in src.lines().enumerate() {
+            let l = l.trim();
+            let held = !l.starts_with("//") && (l.starts_with("if let ") || l.starts_with("match ") || l.starts_with("while let ")) && l.contains(".borrow().clone() {");
+            assert!(!held, "mod.rs:{}: clone it into a variable first: {l}", i + 1);
+        }
+    }
 }

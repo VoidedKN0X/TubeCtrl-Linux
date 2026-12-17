@@ -44,6 +44,8 @@ struct HomeData {
     subs: Vec<Video>,
     because: Option<(String, Vec<Video>)>,
     explore: Vec<(String, Vec<Shelf>)>,
+    /// Why nothing came (no connection), said on the page.
+    error: Option<anyhow::Error>,
 }
 
 async fn load_all(sub_ids: Vec<String>, last: Option<Video>, explore: bool, related: bool) -> anyhow::Result<HomeData> {
@@ -65,24 +67,45 @@ async fn load_all(sub_ids: Vec<String>, last: Option<Video>, explore: bool, rela
     };
     let because_fut = async {
         match last.filter(|_| related) {
-            Some(v) => crate::yt::watch::info(&v.id).await.ok().map(|w| (v.title.clone(), w.related.into_iter().filter(|r| !r.short).take(8).collect::<Vec<_>>())),
-            None => None,
+            Some(v) => crate::yt::watch::info(&v.id).await.map(|w| Some((v.title.clone(), w.related.into_iter().filter(|r| !r.short).take(8).collect::<Vec<_>>()))),
+            None => Ok(None),
         }
     };
     let explore_fut = async {
         if !explore {
             return vec![];
         }
-        let futs = TOPICS.iter().filter(|t| t.0 != "sports").map(|(k, _, id)| async move { (k.to_string(), topic(id).await.unwrap_or_default()) });
+        let futs = TOPICS.iter().filter(|t| t.0 != "sports").map(|(k, _, id)| async move { (k.to_string(), topic(id).await) });
         futures_util::future::join_all(futs).await
     };
     let (rec, subs, because, ex) = tokio::join!(rec_fut, subs_fut, because_fut, explore_fut);
     d.recommended = rec;
-    d.subs = subs.unwrap_or_default();
-    d.because = because.filter(|(_, v)| !v.is_empty());
-    d.explore = ex.into_iter().filter(|(_, s)| !s.is_empty()).collect();
+    let mut error = None;
+    d.subs = subs.unwrap_or_else(|e| {
+        error = Some(e);
+        vec![]
+    });
+    d.because = because
+        .unwrap_or_else(|e| {
+            error = Some(e);
+            None
+        })
+        .filter(|(_, v)| !v.is_empty());
+    for (k, shelves) in ex {
+        match shelves {
+            Ok(s) if !s.is_empty() => d.explore.push((k, s)),
+            Ok(_) => {}
+            Err(e) => error = Some(e),
+        }
+    }
+    if d.recommended.is_empty() && d.subs.is_empty() && d.because.is_none() && d.explore.is_empty() {
+        d.error = error;
+    }
     Ok(d)
 }
+
+/// Loads Home again (set once the tab is built).
+type Retry = Rc<RefCell<Option<Rc<dyn Fn()>>>>;
 
 fn section(title: &str) -> gtk::Label {
     gtk::Label::builder().label(title).xalign(0.0).css_classes(["section-title"]).margin_start(20).margin_end(20).margin_top(18).margin_bottom(10).ellipsize(gtk::pango::EllipsizeMode::End).build()
@@ -113,7 +136,7 @@ fn cards_box(win: &Window, videos: &[Video]) -> gtk::Box {
     cards::video_list(win, videos, true, |_| Ctx::Plain)
 }
 
-fn show(win: &Window, d: &HomeData, chip: &str) -> gtk::Widget {
+fn show(win: &Window, d: &HomeData, chip: &str, retry: &Retry) -> gtk::Widget {
     let col = gtk::Box::new(gtk::Orientation::Vertical, 0);
     let mut any = false;
     if chip == "all" {
@@ -166,6 +189,20 @@ fn show(win: &Window, d: &HomeData, chip: &str) -> gtk::Widget {
             any = true;
         }
     }
+    if let Some(e) = &d.error {
+        let r = retry.clone();
+        let v = widgets::error_view(e, move || {
+            let again = r.borrow().clone();
+            if let Some(again) = again {
+                again();
+            }
+        });
+        if !any {
+            return v.upcast();
+        }
+        v.add_css_class("compact");
+        col.append(&v);
+    }
     if !any {
         let w = win.clone();
         return widgets::empty_with_button("go-home-symbolic", t("Nothing here yet"), Some(t("Subscribe to channels, or search for something to watch. Explore can be switched on in Settings.")), t("Search"), move || crate::ui::search::open(&w, None)).upcast();
@@ -190,25 +227,28 @@ pub fn tab(win: &Window) -> gtk::Widget {
             holder.append(w);
         }
     };
+    let retry: Retry = Rc::new(RefCell::new(None));
     let build = {
+        let retry = retry.clone();
         let (w, chip, cache, loader, set_child) = (win.clone(), chip.clone(), cache.clone(), loader.clone(), set_child.clone());
         Rc::new(move || {
             let p = prefs::load();
             let subs: Vec<String> = library::with(|l| l.subscriptions.iter().map(|s| s.id.clone()).collect());
             let last = library::with(|l| l.history.iter().find(|h| !h.video.short).map(|h| h.video.clone()));
-            let (w2, chip2, cache2) = (w.clone(), chip.clone(), cache.clone());
+            let (w2, chip2, cache2, retry2) = (w.clone(), chip.clone(), cache.clone(), retry.clone());
             let l = widgets::Loader::new(
                 move || load_all(subs.clone(), last.clone(), p.home_explore, p.home_related),
                 move |d| {
                     let d = Rc::new(d);
                     cache2.replace(Some(d.clone()));
-                    show(&w2, &d, &chip2.borrow())
+                    show(&w2, &d, &chip2.borrow(), &retry2)
                 },
             );
             set_child(l.stack.upcast_ref());
             loader.replace(Some(l));
         })
     };
+    retry.replace(Some(build.clone()));
     let mut items: Vec<(String, String)> = vec![("all".into(), t("All").into())];
     if prefs::load().home_explore {
         for (k, n, _) in TOPICS {
@@ -222,7 +262,7 @@ pub fn tab(win: &Window) -> gtk::Widget {
         chip2.replace(k.clone());
         let cached = cache2.borrow().clone();
         match cached {
-            Some(d) => set2(&show(&w, &d, &k)),
+            Some(d) => set2(&show(&w, &d, &k, &retry)),
             None => b2(),
         }
     });

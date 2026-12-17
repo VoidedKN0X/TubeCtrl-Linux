@@ -526,5 +526,6 @@
 "Save playback diagnostics": "Enregistrer les diagnostics de lecture",
 "Keeps a small technical log of video playback on this phone, for bug reports": "Conserve sur ce téléphone un petit journal technique de la lecture vidéo, pour les rapports de bug",
 "Run in the background": "Exécuter en arrière-plan",
-"New-video notifications and background playback while TubeCtrl is closed. Off: closing TubeCtrl quits it": "Notifications de nouvelles vidéos et lecture en arrière-plan quand TubeCtrl est fermé. Désactivé : fermer TubeCtrl le quitte"
+"New-video notifications and background playback while TubeCtrl is closed. Off: closing TubeCtrl quits it": "Notifications de nouvelles vidéos et lecture en arrière-plan quand TubeCtrl est fermé. Désactivé : fermer TubeCtrl le quitte",
+"Only Google's and YouTube's own pages open here.": "Seules les pages de Google et de YouTube s'ouvrent ici."
 }

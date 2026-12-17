@@ -220,3 +220,6 @@ progressbar.shorts-progress progress { min-height: 2px; background: #FFFFFF; bor
 button.like-side { min-height: 38px; padding: 0 8px; border-radius: 999px; }
 button.like-side:disabled { opacity: 1; color: inherit; }
 button.like-side.rated { color: var(--ctrl-accent-text); }
+/* Messages sit above the floating tab bar, and above the mini player when it shows. */
+toastoverlay.above-bar > toast { margin-bottom: 76px; }
+toastoverlay.above-mini > toast { margin-bottom: 148px; }

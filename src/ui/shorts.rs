@@ -16,6 +16,8 @@ use crate::yt::models::Video;
 
 struct Page {
     root: gtk::Overlay,
+    /// The thumbnail, until the video shows.
+    art: gtk::Picture,
     picture: gtk::Picture,
     title: gtk::Label,
     channel: gtk::Label,
@@ -35,6 +37,8 @@ struct Shorts {
     loading: Cell<bool>,
     current: Cell<Option<usize>>,
     visible: Cell<bool>,
+    /// The player this listens to (its first picture shows at once).
+    listening: RefCell<std::rc::Weak<crate::player::Player>>,
     /// The follow timer runs (only while visible).
     ticking: Cell<bool>,
     status: gtk::Stack,
@@ -64,7 +68,7 @@ impl Shorts {
         let art = gtk::Picture::builder().content_fit(gtk::ContentFit::Cover).hexpand(true).vexpand(true).margin_bottom(widgets::BOTTOM_CLEARANCE).build();
         images::load(&art, &v.thumbnail.clone().unwrap_or_else(|| format!("https://i.ytimg.com/vi/{}/hq2.jpg", v.id)));
         root.set_child(Some(&art));
-        let picture = gtk::Picture::builder().content_fit(gtk::ContentFit::Contain).hexpand(true).vexpand(true).margin_bottom(widgets::BOTTOM_CLEARANCE).build();
+        let picture = gtk::Picture::builder().content_fit(gtk::ContentFit::Contain).hexpand(true).vexpand(true).margin_bottom(widgets::BOTTOM_CLEARANCE).visible(false).build();
         root.add_overlay(&picture);
         let shade = gtk::Box::builder().css_classes(["shorts-shade"]).can_target(false).build();
         root.add_overlay(&shade);
@@ -134,7 +138,7 @@ impl Shorts {
             }
         });
         root.add_controller(tap);
-        Page { root, picture, title, channel, likes, dislikes, sub_box, progress, paused }
+        Page { root, art, picture, title, channel, likes, dislikes, sub_box, progress, paused }
     }
 
     fn add(self: &Rc<Self>, list: Vec<Video>) {
@@ -188,14 +192,24 @@ impl Shorts {
         let Some(v) = self.videos.borrow().get(i).cloned() else { return };
         if let Some(old) = self.current.get() {
             if let Some(p) = self.pages.borrow().get(old) {
+                p.picture.set_visible(false);
+                p.art.set_opacity(1.0);
                 p.picture.set_paintable(gtk::gdk::Paintable::NONE);
             }
         }
         self.current.set(Some(i));
         if let Some(player) = crate::player::play_short(&self.win, &v) {
-            if let Some(p) = self.pages.borrow().get(i) {
-                p.picture.set_paintable(Some(&player.engine().paintable()));
+            let known = self.listening.borrow().ptr_eq(&Rc::downgrade(&player));
+            if !known {
+                self.listening.replace(Rc::downgrade(&player));
+                let me = Rc::downgrade(self);
+                player.listen(&self.carousel, move || {
+                    if let Some(me) = me.upgrade().filter(|m| m.visible.get()) {
+                        me.refresh();
+                    }
+                });
             }
+            self.refresh();
         }
         // Near the end: more.
         if i + 3 >= self.videos.borrow().len() {
@@ -215,6 +229,14 @@ impl Shorts {
         let paintable = p.engine().paintable();
         if page.picture.paintable().as_ref() != Some(&paintable) {
             page.picture.set_paintable(Some(&paintable));
+        }
+        // The thumbnail stays until this Short's first picture is there: the player still holds the
+        // previous Short's last picture and then goes black, which flashed on every swipe.
+        let ready = p.engine().has_picture();
+        if page.picture.is_visible() != ready {
+            page.picture.set_visible(ready);
+            // A Short that isn't full height sits on black, not on pieces of its thumbnail.
+            page.art.set_opacity(if ready { 0.0 } else { 1.0 });
         }
         if let Some(v) = p.video.borrow().as_ref() {
             if v.id == self.videos.borrow().get(i).map(|x| x.id.clone()).unwrap_or_default() {
@@ -266,7 +288,7 @@ pub fn tab(win: &Window) -> gtk::Widget {
     status.add_named(&retry, Some("status"));
     status.add_named(&carousel, Some("shorts"));
     status.set_visible_child_name("loading");
-    let me = Rc::new(Shorts { win: win.clone(), carousel: carousel.clone(), videos: RefCell::new(vec![]), pages: RefCell::new(vec![]), next: RefCell::new(None), loading: Cell::new(false), current: Cell::new(None), visible: Cell::new(false), ticking: Cell::new(false), status: status.clone() });
+    let me = Rc::new(Shorts { win: win.clone(), carousel: carousel.clone(), videos: RefCell::new(vec![]), pages: RefCell::new(vec![]), next: RefCell::new(None), loading: Cell::new(false), current: Cell::new(None), listening: RefCell::new(std::rc::Weak::new()), visible: Cell::new(false), ticking: Cell::new(false), status: status.clone() });
     let mw = Rc::downgrade(&me);
     carousel.connect_page_changed(move |_, i| {
         if let Some(me) = mw.upgrade() {

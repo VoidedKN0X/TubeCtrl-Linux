@@ -87,6 +87,50 @@ fn finish(win: &Window, a: Account) {
     });
 }
 
+/// Whether the sign-in view may go to `uri`: https pages of google.com and Google's country sites
+/// (the sign-in passes through them), youtube.com, and the hosts they load their own parts from;
+/// plus the view's internal pages.
+#[cfg_attr(not(feature = "webview"), allow(dead_code))]
+fn signin_page_allowed(uri: &str) -> bool {
+    if uri.starts_with("about:") || uri.starts_with("blob:") || uri.starts_with("data:") {
+        return true;
+    }
+    let Ok(u) = url::Url::parse(uri) else { return false };
+    if u.scheme() != "https" {
+        return false;
+    }
+    let host = u.host_str().unwrap_or("").to_lowercase();
+    let under = |d: &str| host == d || host.ends_with(&format!(".{d}"));
+    if ["google.com", "youtube.com", "youtube-nocookie.com", "gstatic.com", "googleusercontent.com", "withgoogle.com", "recaptcha.net"].iter().any(|d| under(d)) {
+        return true;
+    }
+    // accounts.google.be, www.google.co.uk, …: "google." then a country code (and maybe co./com.).
+    let labels: Vec<&str> = host.split('.').collect();
+    labels.iter().position(|l| *l == "google").is_some_and(|i| {
+        let rest = &labels[i + 1..];
+        match rest {
+            [cc] => cc.len() == 2 && cc.chars().all(|c| c.is_ascii_lowercase()),
+            [second, cc] => matches!(*second, "co" | "com") && cc.len() == 2 && cc.chars().all(|c| c.is_ascii_lowercase()),
+            _ => false,
+        }
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::signin_page_allowed;
+
+    #[test]
+    fn the_sign_in_view_stays_on_google_and_youtube() {
+        for u in ["https://accounts.google.com/ServiceLogin?x=1", "https://www.youtube.com/", "https://m.youtube.com/feed", "https://accounts.google.be/accounts/SetSID", "https://accounts.google.co.uk/a", "https://www.google.com.au/x", "https://ssl.gstatic.com/a.js", "about:blank"] {
+            assert!(signin_page_allowed(u), "{u}");
+        }
+        for u in ["http://accounts.google.com/", "https://google.com.evil.example/", "https://evilgoogle.com/", "https://example.org/", "https://accounts.google.evil.co/", "https://youtube.com.example.net/", "file:///etc/passwd", "https://google.zip.example/"] {
+            assert!(!signin_page_allowed(u), "{u}");
+        }
+    }
+}
+
 #[cfg(not(feature = "webview"))]
 pub fn browser(win: &Window) {
     win.toast(t("This build has no browser view: sign in with a code instead"));
@@ -110,6 +154,26 @@ pub fn browser(win: &Window) {
     root.append(&status);
     root.append(&view);
     let (page, _) = widgets::page(t("Sign in with Google"), &root);
+    // Only Google's and YouTube's own pages open in here: a link out of the sign-in (help pages on
+    // other sites, an advert, a redirect somewhere else) is not followed.
+    {
+        let st = status.clone();
+        view.connect_decide_policy(move |_, decision, kind| {
+            use webkit6::prelude::*;
+            if !matches!(kind, webkit6::PolicyDecisionType::NavigationAction | webkit6::PolicyDecisionType::NewWindowAction) {
+                return false;
+            }
+            let Some(nav) = decision.downcast_ref::<webkit6::NavigationPolicyDecision>() else { return false };
+            let uri = nav.navigation_action().and_then(|a| a.request()).and_then(|r| r.uri()).map(|u| u.to_string()).unwrap_or_default();
+            if signin_page_allowed(&uri) {
+                return false;
+            }
+            tracing::info!("sign-in page: a link to another site was not opened");
+            st.set_label(t("Only Google's and YouTube's own pages open here."));
+            decision.ignore();
+            true
+        });
+    }
     let done = Rc::new(Cell::new(false));
     let (w, s2, st) = (win.clone(), session.clone(), status.clone());
     view.connect_load_changed(move |v, ev| {

@@ -521,5 +521,6 @@
 "{n} week ago": "il y a {n} semaine",
 "{n} weeks ago": "il y a {n} semaines",
 "{n} year ago": "il y a {n} an",
-"{n} years ago": "il y a {n} ans"
+"{n} years ago": "il y a {n} ans",
+"Only Google's and YouTube's own pages open here.": "Seules les pages de Google et de YouTube s'ouvrent ici."
 }

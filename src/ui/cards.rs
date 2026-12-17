@@ -186,7 +186,7 @@ pub fn video_row(win: &Window, v: &Video, ctx: &Ctx) -> gtk::Widget {
     text.append(&title);
     let meta = fmt::video_meta(v, true);
     if !meta.is_empty() {
-        text.append(&gtk::Label::builder().label(meta).xalign(0.0).wrap(true).wrap_mode(gtk::pango::WrapMode::WordChar).lines(2).ellipsize(gtk::pango::EllipsizeMode::End).width_chars(1).css_classes(["card-subtitle"]).build());
+        text.append(&gtk::Label::builder().label(meta).xalign(0.0).wrap(true).wrap_mode(gtk::pango::WrapMode::WordChar).lines(3).ellipsize(gtk::pango::EllipsizeMode::End).width_chars(1).css_classes(["card-subtitle"]).build());
     }
     row.append(&text);
     row.append(&more_button(win, v, ctx));
@@ -361,8 +361,10 @@ pub fn playlist_row(win: &Window, p: &Playlist) -> gtk::Widget {
     if let Some(n) = p.count {
         o.add_overlay(&gtk::Label::builder().label(crate::i18n::p("{n} video", "{n} videos", n as i64, &[])).css_classes(["thumb-badge"]).halign(gtk::Align::End).valign(gtk::Align::End).build());
     }
-    o.set_valign(gtk::Align::Start);
-    row.append(&o);
+    // Exactly as wide as the videos' pictures: a 4:3 cover made the row's picture wider.
+    let pic = crate::ui::aspect::Aspect::new(&o, 16.0 / 9.0, 160);
+    pic.set_valign(gtk::Align::Start);
+    row.append(&pic);
     let text = gtk::Box::new(gtk::Orientation::Vertical, 2);
     text.set_hexpand(true);
     text.append(&gtk::Label::builder().label(&p.title).xalign(0.0).wrap(true).wrap_mode(gtk::pango::WrapMode::WordChar).lines(2).ellipsize(gtk::pango::EllipsizeMode::End).width_chars(1).css_classes(["row-title"]).build());

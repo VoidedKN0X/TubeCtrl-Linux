@@ -526,5 +526,6 @@
 "Save playback diagnostics": "Afspeeldiagnose bewaren",
 "Keeps a small technical log of video playback on this phone, for bug reports": "Houdt op deze telefoon een klein technisch logboek van het afspelen van video bij, voor foutmeldingen",
 "Run in the background": "Op de achtergrond uitvoeren",
-"New-video notifications and background playback while TubeCtrl is closed. Off: closing TubeCtrl quits it": "Meldingen van nieuwe video's en afspelen op de achtergrond terwijl TubeCtrl gesloten is. Uit: TubeCtrl stopt als je het sluit"
+"New-video notifications and background playback while TubeCtrl is closed. Off: closing TubeCtrl quits it": "Meldingen van nieuwe video's en afspelen op de achtergrond terwijl TubeCtrl gesloten is. Uit: TubeCtrl stopt als je het sluit",
+"Only Google's and YouTube's own pages open here.": "Hier openen alleen pagina's van Google en YouTube zelf."
 }

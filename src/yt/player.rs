@@ -214,6 +214,7 @@ async fn reachable(s: &Streams, ua: &str) -> bool {
 pub async fn streams(id: &str) -> anyhow::Result<Streams> {
     let mut first_error: Option<String> = None;
     let mut retried_visitor = false;
+    let mut no_connection = None;
     let list = clients::players();
     let mut i = 0;
     while i < list.len() {
@@ -248,6 +249,11 @@ pub async fn streams(id: &str) -> anyhow::Result<Streams> {
             }
             Err(e) => {
                 tracing::warn!("player: {} failed: {e}", c.key);
+                // No connection: asking as another client waits just as long for nothing.
+                if e.downcast_ref::<reqwest::Error>().is_some_and(|r| r.is_connect() || r.is_timeout()) {
+                    no_connection = Some(e);
+                    break;
+                }
                 if first_error.is_none() {
                     first_error = Some(e.to_string());
                 }
@@ -259,6 +265,9 @@ pub async fn streams(id: &str) -> anyhow::Result<Streams> {
         Ok(Some(s)) => return Ok(s),
         Ok(None) => {}
         Err(e) => tracing::warn!("player: fallback failed: {e}"),
+    }
+    if let Some(e) = no_connection {
+        return Err(e);
     }
     Err(YtError { message: first_error.unwrap_or_else(|| crate::i18n::t("YouTube didn't hand out this video's streams").to_string()), final_answer: true }.into())
 }
