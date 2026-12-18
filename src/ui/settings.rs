@@ -307,6 +307,9 @@ fn privacy_group(win: &Window, s: &prefs::Prefs) -> Group {
         g.add(&widgets::choice_row(win, t("Lock again"), Some("preferences-system-time-symbolic"), lock_timeouts(), s.lock_timeout.clone(), |v| update(|p| p.lock_timeout = v)));
     }
     g.add(&widgets::switch_row(t("Watch history"), Some(t("Remember what you watch, on this phone only")), Some("document-open-recent-symbolic"), s.history_enabled, |v| update(|p| p.history_enabled = v)));
+    if crate::data::account::signed_in() {
+        g.add(&widgets::switch_row(t("Sync watch history with YouTube"), Some(t("Also tells your YouTube account what you watch and how far, for its history and for resuming on other devices")), Some("emblem-synchronizing-symbolic"), s.sync_history, |v| update(|p| p.sync_history = v)));
+    }
     g.add(&widgets::switch_row(t("Search history"), None, Some("system-search-symbolic"), s.search_history, |v| update(|p| p.search_history = v)));
     let w = win.clone();
     g.add(&widgets::button_row(t("Clear watch history"), None, Some("edit-clear-all-symbolic"), move || {

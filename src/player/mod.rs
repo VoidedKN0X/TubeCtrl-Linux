@@ -982,10 +982,11 @@ impl Player {
 
     /// Tells your YouTube account (when signed in, with history on) how far you watched.
     fn report_watched(&self) {
-        if self.mode.get() == Mode::Short && self.marked.get() {
+        // Never for Shorts or live streams, and only with "Sync watch history with YouTube" on.
+        if self.mode.get() == Mode::Short || self.is_live() {
             return;
         }
-        if !crate::data::account::signed_in() || !prefs::load().history_enabled {
+        if !crate::data::account::signed_in() || !prefs::load().sync_history {
             return;
         }
         let Some(v) = self.video.borrow().clone() else { return };

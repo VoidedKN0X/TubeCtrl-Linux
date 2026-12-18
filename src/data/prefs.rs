@@ -82,6 +82,10 @@ pub struct Prefs {
     /// Related videos of what you watched last, on Home.
     pub home_related: bool,
     pub history_enabled: bool,
+    /// Signed in: also tell your YouTube account what you watch and how far (its history and the
+    /// resume point on your other devices). Off unless you turn it on: "Watch history" itself is
+    /// "on this phone only".
+    pub sync_history: bool,
     pub search_history: bool,
     /// The browser that had web links before TubeCtrl took them (desktop entry id).
     pub browser_id: String,
@@ -127,6 +131,7 @@ impl Default for Prefs {
             home_explore: true,
             home_related: true,
             history_enabled: true,
+            sync_history: false,
             search_history: true,
             browser_id: String::new(),
         }
@@ -226,3 +231,16 @@ pub fn update(f: impl FnOnce(&mut Prefs)) -> Prefs {
     p
 }
 
+
+#[cfg(test)]
+mod tests {
+    use super::Prefs;
+
+    #[test]
+    fn history_is_only_synced_with_youtube_when_switched_on() {
+        assert!(!Prefs::default().sync_history);
+        // Settings saved by a version before the switch: off, whatever "Watch history" says.
+        let old: Prefs = serde_json::from_str(r#"{"history_enabled":true}"#).unwrap();
+        assert!(old.history_enabled && !old.sync_history);
+    }
+}

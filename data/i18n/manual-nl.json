@@ -527,5 +527,7 @@
 "Keeps a small technical log of video playback on this phone, for bug reports": "Houdt op deze telefoon een klein technisch logboek van het afspelen van video bij, voor foutmeldingen",
 "Run in the background": "Op de achtergrond uitvoeren",
 "New-video notifications and background playback while TubeCtrl is closed. Off: closing TubeCtrl quits it": "Meldingen van nieuwe video's en afspelen op de achtergrond terwijl TubeCtrl gesloten is. Uit: TubeCtrl stopt als je het sluit",
-"Only Google's and YouTube's own pages open here.": "Hier openen alleen pagina's van Google en YouTube zelf."
+"Only Google's and YouTube's own pages open here.": "Hier openen alleen pagina's van Google en YouTube zelf.",
+"Sync watch history with YouTube": "Kijkgeschiedenis synchroniseren met YouTube",
+"Also tells your YouTube account what you watch and how far, for its history and for resuming on other devices": "Laat je YouTube-account ook weten wat je bekijkt en tot waar, voor de geschiedenis daar en om op andere apparaten verder te kijken"
 }

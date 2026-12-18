@@ -527,5 +527,7 @@
 "Keeps a small technical log of video playback on this phone, for bug reports": "Conserve sur ce téléphone un petit journal technique de la lecture vidéo, pour les rapports de bug",
 "Run in the background": "Exécuter en arrière-plan",
 "New-video notifications and background playback while TubeCtrl is closed. Off: closing TubeCtrl quits it": "Notifications de nouvelles vidéos et lecture en arrière-plan quand TubeCtrl est fermé. Désactivé : fermer TubeCtrl le quitte",
-"Only Google's and YouTube's own pages open here.": "Seules les pages de Google et de YouTube s'ouvrent ici."
+"Only Google's and YouTube's own pages open here.": "Seules les pages de Google et de YouTube s'ouvrent ici.",
+"Sync watch history with YouTube": "Synchroniser l’historique avec YouTube",
+"Also tells your YouTube account what you watch and how far, for its history and for resuming on other devices": "Indique aussi à votre compte YouTube ce que vous regardez et jusqu’où, pour son historique et pour reprendre sur d’autres appareils"
 }
