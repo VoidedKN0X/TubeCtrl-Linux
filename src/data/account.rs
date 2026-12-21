@@ -46,6 +46,18 @@ fn now() -> i64 {
 
 /// The signed-in account (read from the keyring the first time).
 pub fn current() -> Option<Account> {
+    // Test builds only: TUBECTRL_TEST_ACCOUNT="NAME=value; …" signs a made-up account in (for a
+    // local stand-in of YouTube), without the keyring. Release builds have no such hook.
+    #[cfg(feature = "testhooks")]
+    if crate::test_mode() && !LOADED.load(std::sync::atomic::Ordering::SeqCst) {
+        if let Ok(c) = crate::hook!("TUBECTRL_TEST_ACCOUNT") {
+            let cookies = c.split(';').filter_map(|p| p.trim().split_once('=').map(|(n, v)| (n.trim().to_string(), v.trim().to_string()))).collect();
+            LOADED.store(true, std::sync::atomic::Ordering::SeqCst);
+            if let Ok(mut cur) = CURRENT.lock() {
+                *cur = Some(Account { kind: "cookies".into(), name: "Test account".into(), handle: "@test".into(), cookies, ..Default::default() });
+            }
+        }
+    }
     // (Unit tests never touch the keyring.)
     if !cfg!(test) && !LOADED.swap(true, std::sync::atomic::Ordering::SeqCst) {
         let a = keys::get_text(keys::ACCOUNT).and_then(|t| serde_json::from_str::<Account>(&t).ok()).filter(|a| a.is_valid());
@@ -147,7 +159,8 @@ pub fn make_sid_authorization(scheme: &str, sid: &str, origin: &str, user_sessio
 pub async fn auth_headers(client_key: &str) -> Vec<(String, String)> {
     let Some(a) = current() else { return vec![] };
     match a.kind.as_str() {
-        "cookies" if client_key == "web" => {
+        // The TV client that fetches videos with your account lives on www.youtube.com too: the same cookies and hash.
+        "cookies" if client_key == "web" || client_key == "tv_downgraded" => {
             let mut h = vec![("Cookie".to_string(), format!("SOCS=CAI; {}", a.cookie_header()))];
             if let Some(auth) = a.sapisid_authorization("https://www.youtube.com", now()) {
                 h.push(("Authorization".into(), auth));
@@ -157,7 +170,7 @@ pub async fn auth_headers(client_key: &str) -> Vec<(String, String)> {
             }
             h
         }
-        "oauth" if client_key == "tv" => match access_token().await {
+        "oauth" if client_key == "tv" || client_key == "tv_downgraded" => match access_token().await {
             Some(t) => vec![("Authorization".into(), format!("Bearer {t}"))],
             None => vec![],
         },

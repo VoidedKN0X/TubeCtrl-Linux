@@ -94,6 +94,18 @@ pub fn open(win: &Window) {
         let w = win.clone();
         g.add(&widgets::nav_row(title, Some(sub), Some(icon), move || widgets::open_url(&w, url)));
     }
+    let w = win.clone();
+    g.add(&widgets::nav_row(t("Open-source parts"), Some(t("Software included in TubeCtrl, and its licences")), Some("text-x-generic-symbolic"), move || {
+        // The notices of what is built in: the solver's own header (it names its parts and their licences) and its licence.
+        let header: String = crate::yt::playerjs::solver_header();
+        let body = format!(
+            "{}\n\nyt-dlp/ejs 0.9.0\n\n{}\n\n{}",
+            t("TubeCtrl includes yt-dlp's challenge solver (yt-dlp/ejs, public domain), with meriyah (ISC) and astring (MIT). It runs YouTube's player code in a sandbox when videos are fetched with your account. TubeCtrl is built with GTK, libadwaita, GStreamer and WebKitGTK (LGPL) and Rust crates under MIT or Apache-2.0 licences."),
+            crate::yt::playerjs::SOLVER_LICENCE.trim(),
+            header
+        );
+        widgets::text_dialog(&w, t("Open-source parts"), &body);
+    }));
     g.add(&widgets::row(t("Not affiliated with YouTube or Google"), Some(t("TubeCtrl uses YouTube's public web interface like NewPipe does. SponsorBlock, Return YouTube Dislike and DeArrow are community projects.")), Some("dialog-information-symbolic")));
     body.append(&g.root);
 

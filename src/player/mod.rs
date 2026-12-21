@@ -107,11 +107,22 @@ pub struct Player {
     shown_full_label: Cell<bool>,
     /// Signed in: this video was reported watched to your account.
     marked: Cell<bool>,
+    // Reports to your YouTube account (only with "Sync watch history with YouTube" on): one id per
+    // playback, the tracking addresses asked once per video, the last report's time.
+    cpn: RefCell<String>,
+    tracking: Rc<RefCell<Option<crate::yt::me::Tracking>>>,
+    last_report: Cell<i64>,
+    /// The error is YouTube's bot check: the screen offers what you can do about it.
+    pub error_bot_check: Cell<bool>,
 }
 
 thread_local! {
     static ACTIVE: RefCell<Option<Rc<Player>>> = const { RefCell::new(None) };
 }
+
+/// How often a playing video's position is reported to your account.
+const REPORT_MS: i64 = 60_000;
+static REPORTING: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
 fn now_ms() -> i64 {
     gtk::glib::monotonic_time() / 1000
@@ -187,6 +198,10 @@ fn ensure(win: &Window) -> Option<Rc<Player>> {
         software_only: Cell::new(!hw),
         shown_full_label: Cell::new(false),
         marked: Cell::new(false),
+        cpn: RefCell::new(crate::yt::me::new_cpn()),
+        tracking: Rc::new(RefCell::new(None)),
+        last_report: Cell::new(0),
+        error_bot_check: Cell::new(false),
     });
     ACTIVE.with(|a| a.replace(Some(p.clone())));
     p.wire_engine();
@@ -463,6 +478,8 @@ impl Player {
             self.asking.set(false);
             self.report_watched();
             self.marked.set(false);
+            self.tracking.replace(None);
+            self.cpn.replace(crate::yt::me::new_cpn());
             self.save_position();
             self.streams.replace(None);
             self.watch.replace(None);
@@ -491,7 +508,8 @@ impl Player {
         }
         self.keep_awake(true);
         self.changed();
-        let resume = if self.mode.get() == Mode::Short { Some(0) } else { start_ms.or_else(|| library::resume_position(&v.id)) };
+        self.error_bot_check.set(false);
+        let resume = if self.mode.get() == Mode::Short { Some(0) } else { start_ms.or_else(|| library::resume_for(v, crate::data::account::signed_in() && prefs::load().sync_history)) };
         let me = self.clone();
         let vid = v.id.clone();
         rt::spawn_local(async move {
@@ -505,7 +523,9 @@ impl Player {
                 Ok(s) => me.start(s, resume.unwrap_or(0), generation),
                 Err(e) => {
                     me.loading.set(false);
-                    me.error.replace(Some(crate::ui::util::humanize(&e)));
+                    let bot = e.downcast_ref::<crate::yt::YtError>().is_some_and(|y| y.bot_check);
+                    me.error_bot_check.set(bot);
+                    me.error.replace(Some(if bot { t("YouTube won't play this here: it asks for proof that you're not a robot.").to_string() } else { crate::ui::util::humanize(&e) }));
                     me.changed();
                 }
             }
@@ -553,7 +573,7 @@ impl Player {
                 let c = crate::yt::dash::choose(&s, max_h, &p.codec, self.audio_only.get(), self.audio_track.borrow().as_deref());
                 // GStreamer fetches the streams through the relay (same route as the request that
                 // got them, the client's user agent).
-                let ua = crate::yt::clients::players().into_iter().find(|x| x.key == s.source).map(|x| x.user_agent).unwrap_or_default();
+                let ua = crate::yt::clients::user_agent_of(&s.source).unwrap_or_default();
                 let mut relayed = c.clone();
                 for f in [&mut relayed.video, &mut relayed.audio].into_iter().flatten() {
                     f.url = relay::local_url(&f.url, &ua);
@@ -571,7 +591,8 @@ impl Player {
             self.changed();
             return;
         }
-        diag::log("load", &diag::describe(&s.source, &choice, start_ms, s.live));
+        let (_, why) = crate::yt::player::last_account();
+        diag::log("load", &format!("{}{}", diag::describe(&s.source, &choice, start_ms, s.live), if why.is_empty() || why == "account" { String::new() } else { format!(" account={why}") }));
         let live = s.live;
         self.choice.replace(Some(choice));
         let caption_tracks = s.captions.clone();
@@ -717,6 +738,10 @@ impl Player {
         let e = self.engine();
         if e.state().play_when_ready {
             e.pause();
+            // Paused: where you are goes to your account now (another device can continue from here).
+            if self.marked.get() {
+                self.report_watched();
+            }
         } else {
             e.play();
         }
@@ -726,6 +751,9 @@ impl Player {
     pub fn set_playing(&self, on: bool) {
         let e = self.engine();
         if on { e.play() } else { e.pause() }
+        if !on && self.marked.get() {
+            self.report_watched();
+        }
         self.changed();
     }
 
@@ -973,8 +1001,9 @@ impl Player {
         if now_ms() - self.last_saved.get() > 5000 && playing {
             self.save_position();
         }
-        // Signed in: in your account's history once it really plays.
-        if playing && st.position_ms > 10_000 && !self.marked.get() {
+        // Signed in: in your account's history once it really plays, then once a minute (battery:
+        // one small request), so another device can continue from about here.
+        if playing && st.position_ms > 10_000 && (!self.marked.get() || now_ms() - self.last_report.get() > REPORT_MS) {
             self.report_watched();
         }
         self.changed();
@@ -994,11 +1023,38 @@ impl Player {
         if st.position_ms <= 0 {
             return;
         }
-        self.marked.set(true);
+        let first = !self.marked.replace(true);
+        self.last_report.set(now_ms());
         let (pos, len) = (st.position_ms as f64 / 1000.0, st.duration_ms.max(st.position_ms) as f64 / 1000.0);
-        rt::rt().spawn(async move {
-            if let Err(e) = crate::yt::me::mark_watched(&v.id, pos, len).await {
-                tracing::warn!("account: mark watched: {e}");
+        let cpn = self.cpn.borrow().clone();
+        // The addresses to report to: the ones that came with the video when it was fetched with your
+        // account, else asked once per video with the sign-in (that request fetches no streams).
+        let known = self.tracking.borrow().clone().filter(|t| t.video_id == v.id).or_else(|| self.streams.borrow().as_ref().and_then(|s| s.tracking.clone()).filter(|t| t.video_id == v.id));
+        let slot = self.tracking.clone();
+        rt::spawn_local(async move {
+            let id = v.id.clone();
+            let r = rt::run(async move {
+                // One after the other, so "started" never arrives after "this far".
+                let _one = REPORTING.lock().await;
+                let t = match known {
+                    Some(t) => Some(t),
+                    None => crate::yt::me::tracking(&id).await.unwrap_or(None),
+                };
+                match t {
+                    Some(t) => {
+                        let ok = crate::yt::me::report(&t, &cpn, pos, len, first).await;
+                        (Some(t), ok)
+                    }
+                    None => (None, false),
+                }
+            })
+            .await;
+            if let (Some(t), ok) = r {
+                // What YouTube now has for this video: the next look at your YouTube history compares with it.
+                if ok {
+                    library::update_silently(|l| l.reported(&t.video_id, (pos * 1000.0) as i64, (len * 1000.0) as i64));
+                }
+                slot.replace(Some(t));
             }
         });
     }

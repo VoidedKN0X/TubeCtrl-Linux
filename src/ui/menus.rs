@@ -79,8 +79,30 @@ pub fn video(win: &Window, v: &Video, ctx: &Ctx) {
     a.push(("web-browser-symbolic", t("Open on youtube.com").into(), Box::new(move || widgets::open_url(&w, &url))));
     match ctx {
         Ctx::History => {
-            let id = v.id.clone();
-            a.push(("edit-delete-symbolic", t("Remove from history").into(), Box::new(move || library::remove_from_history(&id))));
+            let (id, w) = (v.id.clone(), win.clone());
+            a.push((
+                "edit-delete-symbolic",
+                t("Remove from history").into(),
+                Box::new(move || {
+                    // In your YouTube history too? Only when you say so.
+                    if crate::data::history_sync::on() {
+                        let (id1, id2, w2) = (id.clone(), id.clone(), w.clone());
+                        widgets::youtube_too(
+                            &w,
+                            t("Remove from YouTube's history too?"),
+                            t("\"Only here\" removes the video from the history on this phone and leaves your YouTube account's history as it is."),
+                            true,
+                            move || library::remove_from_history(&id1),
+                            move || {
+                                library::remove_from_history(&id2);
+                                widgets::on_youtube(&w2, crate::data::history_sync::remove_remote(id2.clone()));
+                            },
+                        );
+                    } else {
+                        library::remove_from_history(&id);
+                    }
+                }),
+            ));
         }
         Ctx::Local(pid) => {
             let (pid1, id1) = (pid.clone(), v.id.clone());

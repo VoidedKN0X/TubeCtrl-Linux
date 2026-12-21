@@ -156,41 +156,74 @@ pub fn rating_in(next: &Value) -> String {
     }
 }
 
-/// Marks a video watched up to `pos_s` (your history, and where it resumes on your other
-/// devices): the player answer's playback tracking addresses, as youtube.com and yt-dlp's
-/// --mark-watched use them.
-pub async fn mark_watched(video_id: &str, pos_s: f64, len_s: f64) -> anyhow::Result<()> {
-    let client = super::clients::signed_in();
-    let v = super::player::ask(&client, video_id).await?;
+/// The two addresses a playback is reported to, from a player answer fetched with the sign-in.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Tracking {
+    pub video_id: String,
+    pub playback: Option<String>,
+    pub watchtime: Option<String>,
+}
+
+impl Tracking {
+    pub fn from_player(video_id: &str, v: &Value) -> Option<Tracking> {
+        let t = Tracking {
+            video_id: video_id.to_string(),
+            playback: str_at(v, "/playbackTracking/videostatsPlaybackUrl/baseUrl").map(str::to_string),
+            watchtime: str_at(v, "/playbackTracking/videostatsWatchtimeUrl/baseUrl").map(str::to_string),
+        };
+        (t.playback.is_some() || t.watchtime.is_some()).then_some(t)
+    }
+}
+
+/// One playback's id, as the players make it (16 characters; YouTube ties the reports of one playback together by it).
+pub fn new_cpn() -> String {
     const ALPHABET: &[u8] = b"abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_";
-    let cpn: String = (0..16).map(|_| ALPHABET[(rand::random::<u8>() & 63) as usize] as char).collect();
-    let auth = crate::data::account::auth_headers(&client.key).await;
-    for (full, key) in [(false, "videostatsPlaybackUrl"), (true, "videostatsWatchtimeUrl")] {
-        let Some(base) = str_at(&v, &format!("/playbackTracking/{key}/baseUrl")) else { continue };
-        let mut u = url::Url::parse(base)?;
-        let keep: Vec<(String, String)> = u.query_pairs().filter(|(k, _)| !["ver", "cpn", "cmt", "el", "st", "et"].contains(&k.as_ref())).map(|(k, v)| (k.to_string(), v.to_string())).collect();
-        {
-            let mut q = u.query_pairs_mut();
-            q.clear();
-            for (k, v) in keep {
-                q.append_pair(&k, &v);
-            }
-            q.append_pair("ver", "2");
-            q.append_pair("cpn", &cpn);
-            q.append_pair("cmt", &format!("{pos_s:.1}"));
-            q.append_pair("el", "detailpage");
-            if full {
-                q.append_pair("st", "0");
-                q.append_pair("et", &format!("{:.1}", pos_s.min(len_s)));
-            }
-        }
-        let mut req = super::http().get(u.as_str());
+    (0..16).map(|_| ALPHABET[(rand::random::<u8>() & 63) as usize] as char).collect()
+}
+
+/// Asks the signed-in client once per video (this request fetches no streams); None when YouTube
+/// gives no tracking addresses.
+pub async fn tracking(video_id: &str) -> anyhow::Result<Option<Tracking>> {
+    let v = super::player::ask(&super::clients::signed_in(), video_id).await?;
+    Ok(Tracking::from_player(video_id, &v))
+}
+
+/// The address of one report: `full` is the watch-time report (how far you are: what other devices
+/// resume from), else the "playback started" one (the history entry). The parameters are yt-dlp's
+/// (--mark-watched).
+pub fn tracking_url(base: &str, cpn: &str, pos_s: f64, len_s: f64, full: bool) -> String {
+    let (head, q) = base.split_once('?').unwrap_or((base, ""));
+    let mut parts: Vec<String> = q.split('&').filter(|p| !p.is_empty() && !["ver", "cpn", "cmt", "el", "st", "et"].contains(&p.split('=').next().unwrap_or(""))).map(str::to_string).collect();
+    let at = if len_s > 0.0 { pos_s.min(len_s) } else { pos_s };
+    parts.extend(["ver=2".to_string(), format!("cpn={cpn}"), format!("cmt={at:.1}"), "el=detailpage".to_string()]);
+    if full {
+        parts.extend(["st=0".to_string(), format!("et={at:.1}")]);
+    }
+    format!("{head}?{}", parts.join("&"))
+}
+
+/// Sends the reports: the first time both, afterwards only how far you are. True when YouTube took the position.
+pub async fn report(t: &Tracking, cpn: &str, pos_s: f64, len_s: f64, first: bool) -> bool {
+    let auth = crate::data::account::auth_headers(&super::clients::signed_in().key).await;
+    if auth.is_empty() {
+        return false;
+    }
+    let get = |url: String| {
+        let mut req = super::http().get(url);
         for (k, val) in &auth {
             req = req.header(k.as_str(), val.as_str());
         }
-        let _ = req.send().await;
+        req.send()
+    };
+    if first {
+        if let Some(p) = &t.playback {
+            let _ = get(tracking_url(p, cpn, pos_s, len_s, false)).await;
+        }
     }
-    Ok(())
+    match &t.watchtime {
+        Some(w) => get(tracking_url(w, cpn, pos_s, len_s, true)).await.is_ok_and(|r| r.status().is_success()),
+        None => false,
+    }
 }
 
 /// Your playlists (the Playlists page, or the library's shelf).
@@ -277,6 +310,22 @@ mod mock_tests {
     }
 
     #[test]
+    fn report_addresses() {
+        let base = "https://s.youtube.com/api/stats/watchtime?cl=123&ei=abc&len=634.5&of=xyz&vm=CAEQ&ver=1&cpn=old&el=shorts&cmt=9";
+        let u = super::tracking_url(base, "AbCdEfGhIjKlMnOp", 125.04, 634.5, true);
+        assert!(u.starts_with("https://s.youtube.com/api/stats/watchtime?cl=123&ei=abc&len=634.5&of=xyz&vm=CAEQ&"));
+        // Ours replace what was there: one playback id, the position, "a watch page" (else it counts as a Short).
+        assert!(u.ends_with("ver=2&cpn=AbCdEfGhIjKlMnOp&cmt=125.0&el=detailpage&st=0&et=125.0"));
+        assert!(!u.contains("cpn=old") && !u.contains("el=shorts") && !u.contains("ver=1"));
+        // Never past the end, and no st/et on the "started" report.
+        assert_eq!(super::tracking_url("https://s.youtube.com/api/stats/playback?len=60", &"c".repeat(16), 75.0, 60.0, false), "https://s.youtube.com/api/stats/playback?len=60&ver=2&cpn=cccccccccccccccc&cmt=60.0&el=detailpage");
+        let a = super::new_cpn();
+        assert!(a.len() == 16 && a.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_') && a != super::new_cpn());
+        assert!(crate::yt::player::is_bot_check("LOGIN_REQUIRED", "Sign in to confirm you’re not a bot"));
+        assert!(!crate::yt::player::is_bot_check("LOGIN_REQUIRED", "Sign in to confirm your age"));
+    }
+
+    #[test]
     #[cfg_attr(not(feature = "testhooks"), ignore = "needs the testhooks feature")]
     fn signed_in_calls() {
         let mut port = 0;
@@ -310,7 +359,8 @@ mod mock_tests {
             let pl = super::playlists_for("dQw4w9WgXcQ").await.unwrap();
             assert_eq!(pl, vec![("PLmine".to_string(), "Mine".to_string(), true)]);
             super::add_to_playlist("WL", "dQw4w9WgXcQ", true).await.unwrap();
-            super::mark_watched("dQw4w9WgXcQ", 30.0, 212.0).await.unwrap();
+            let t = super::tracking("dQw4w9WgXcQ").await.unwrap().expect("tracking addresses");
+            assert!(super::report(&t, &super::new_cpn(), 30.0, 212.0, true).await);
             {
                 let l = log.lock().unwrap();
                 let like = l.iter().find(|r| r.path.contains("like/like")).unwrap();

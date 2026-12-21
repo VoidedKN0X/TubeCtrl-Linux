@@ -99,8 +99,24 @@ page in a WebKitGTK view inside TubeCtrl (Google often refuses that one with "Th
 may not be secure"). Signed in, Home shows
 your recommendations, Subscriptions your account's feed and channels, Library your history, Watch
 later, liked videos and playlists; like/dislike, subscribe/unsubscribe, add to (or create) playlists
-and Watch later act on your account, and what you watch goes into your YouTube history (the same
-playback-tracking call youtube.com and yt-dlp's `--mark-watched` use). Ads stay off. The cookies or
+and Watch later act on your account. Two switches in Settings, both off unless you turn them on:
+**Fetch videos with my account** (YouTube connection: videos are asked for as you, which gets around
+YouTube's "Sign in to confirm you're not a bot" on VPNs; YouTube then sees which videos you play, as
+in its own app) and **Sync watch history with YouTube** (both ways: what you watch here goes into
+your YouTube history with how far you got, through the playback-tracking calls youtube.com and
+yt-dlp's `--mark-watched` use, and what you watched on other devices shows in History here, with its
+position; removing an entry, clearing or pausing the history asks whether to do the same on
+YouTube). With both off, a video's streams and its watch page are asked for without the sign-in.
+Ads stay off.
+
+With "Fetch videos with my account", TubeCtrl runs YouTube's player JavaScript, as yt-dlp does: the
+clients that accept an account scramble their stream addresses, and only that code unscrambles
+them. The public player file is downloaded and run with yt-dlp's solver
+([yt-dlp/ejs](https://github.com/yt-dlp/ejs), public domain) in a sandbox: a separate process with
+the bare JavaScript engine of the system's WebKitGTK (no network, no files, no page, no cookies),
+inside bubblewrap namespaces where available, with a memory and a time limit. It gets the player
+code and the scrambled values, never anything of your account. No captcha is solved and no device
+attestation is faked. The cookies or
 tokens are kept only in the keyring (gnome-keyring), follow YouTube's cookie rotation, and are
 deleted by Sign out (a TV token is also revoked). TubeCtrl never sees your password.
 
@@ -239,7 +255,9 @@ app's device code, or an embedded browser view that Google often refuses); Googl
 allows at any time; YouTube's terms don't allow third-party clients, so signing in is at your own
 risk. The cookie import was tested with synthetic Firefox-family (cookies only in the write-ahead
 log, as while the browser runs) and Chromium-family profiles (v10/v11 values, yt-dlp's test
-vectors) and the signed-in calls against a mock; no real account
-was used, so the first real sign-in is for you to check. YouTube can break the anonymous streams too; see "When YouTube changes something".
+vectors) and the signed-in calls, account-based fetching and history sync against a local stand-in
+for YouTube (with YouTube's real player code); no real account
+was used, so the first real sign-in is for you to check. In rare cases YouTube restricts an account
+used by an unofficial app; "Fetch videos with my account" makes that more likely than signing in alone. YouTube can break the anonymous streams too; see "When YouTube changes something".
 
 Building from source and testing: see [DEVELOPMENT.md](DEVELOPMENT.md).

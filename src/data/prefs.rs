@@ -86,6 +86,8 @@ pub struct Prefs {
     /// resume point on your other devices). Off unless you turn it on: "Watch history" itself is
     /// "on this phone only".
     pub sync_history: bool,
+    /// Signed in: fetch videos with your account (YouTube then sees what you play). Off unless you turn it on.
+    pub account_fetch: bool,
     pub search_history: bool,
     /// The browser that had web links before TubeCtrl took them (desktop entry id).
     pub browser_id: String,
@@ -132,6 +134,7 @@ impl Default for Prefs {
             home_related: true,
             history_enabled: true,
             sync_history: false,
+            account_fetch: false,
             search_history: true,
             browser_id: String::new(),
         }
@@ -239,6 +242,8 @@ mod tests {
     #[test]
     fn history_is_only_synced_with_youtube_when_switched_on() {
         assert!(!Prefs::default().sync_history);
+        // Videos are only fetched with your account when you turn that on.
+        assert!(!Prefs::default().account_fetch);
         // Settings saved by a version before the switch: off, whatever "Watch history" says.
         let old: Prefs = serde_json::from_str(r#"{"history_enabled":true}"#).unwrap();
         assert!(old.history_enabled && !old.sync_history);

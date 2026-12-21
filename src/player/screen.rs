@@ -46,6 +46,8 @@ struct Ui {
     skip: gtk::Button,
     error: gtk::Box,
     error_text: gtk::Label,
+    bot_account: gtk::Button,
+    bot_help: gtk::Button,
     hint: gtk::Label,
     details: gtk::ScrolledWindow,
     details_body: gtk::Box,
@@ -166,9 +168,16 @@ fn build(win: &Window, p: &Rc<Player>) -> Rc<Ui> {
     video.add_overlay(&hint);
     let error = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(12).css_classes(["player-error"]).halign(gtk::Align::Fill).valign(gtk::Align::Fill).visible(false).build();
     let error_text = gtk::Label::builder().wrap(true).justify(gtk::Justification::Center).max_width_chars(34).vexpand(true).valign(gtk::Align::End).margin_start(20).margin_end(20).build();
-    let retry = gtk::Button::builder().label(t("Try again")).css_classes(["pill", "suggested-action"]).halign(gtk::Align::Center).valign(gtk::Align::Start).vexpand(true).build();
+    let retry = gtk::Button::builder().label(t("Try again")).css_classes(["pill", "suggested-action"]).halign(gtk::Align::Center).build();
+    // YouTube's robot check: what you can do, and (signed in) fetching with your account.
+    let bot_account = gtk::Button::builder().label(t("Fetch with my account")).css_classes(["pill"]).halign(gtk::Align::Center).visible(false).build();
+    let bot_help = gtk::Button::builder().label(t("What you can do")).css_classes(["flat"]).halign(gtk::Align::Center).visible(false).build();
+    let error_buttons = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(6).halign(gtk::Align::Center).valign(gtk::Align::Start).vexpand(true).build();
+    error_buttons.append(&retry);
+    error_buttons.append(&bot_account);
+    error_buttons.append(&bot_help);
     error.append(&error_text);
-    error.append(&retry);
+    error.append(&error_buttons);
     video.add_overlay(&error);
     let frame = gtk::Box::new(gtk::Orientation::Vertical, 0);
     frame.append(&video);
@@ -205,6 +214,8 @@ fn build(win: &Window, p: &Rc<Player>) -> Rc<Ui> {
         skip,
         error,
         error_text,
+        bot_account,
+        bot_help,
         hint,
         details,
         details_body,
@@ -388,6 +399,31 @@ fn wire(win: &Window, p: &Rc<Player>, ui: &Rc<Ui>, down: gtk::Button, cc: gtk::B
     ui.prev.connect_clicked(with(|p| p.previous()));
     ui.next.connect_clicked(with(|p| p.next()));
     retry.connect_clicked(with(|p| p.retry()));
+    let w = win.clone();
+    ui.bot_help.connect_clicked(move |_| {
+        crate::ui::widgets::text_dialog(
+            &w,
+            t("YouTube's robot check"),
+            t("YouTube judges the internet address you come from, and often turns away the addresses of VPNs and data centres. TubeCtrl has already tried every player client and a fresh visitor ID.\n\nWhat helps:\n• Signed in? Turn on \"Fetch videos with my account\" in Settings › YouTube connection: YouTube rarely asks an account for this check.\n• Turn off your VPN, or switch it to another server, and tap Try again.\n• Try again later, or on another network (Wi-Fi instead of mobile data, or the other way round).\n• In Settings › YouTube connection: pick another player client or set a fallback instance.\n\nBeing signed in alone doesn't lift this check: unless that switch is on, videos are fetched without your account."),
+        );
+    });
+    let (w, pw) = (win.clone(), Rc::downgrade(p));
+    ui.bot_account.connect_clicked(move |_| {
+        let pw = pw.clone();
+        crate::ui::widgets::confirm(
+            &w,
+            t("Fetch videos with your account?"),
+            Some(t("TubeCtrl then asks YouTube for videos as you. That gets around the robot check, and YouTube sees which videos you play, as in its own app.\n\nYouTube doesn't allow unofficial apps: in rare cases it restricts an account that uses one.\n\nYou can turn this off in Settings › YouTube connection.")),
+            t("Turn on"),
+            false,
+            move || {
+                crate::data::prefs::update(|p| p.account_fetch = true);
+                if let Some(p) = pw.upgrade() {
+                    p.retry();
+                }
+            },
+        );
+    });
     ui.skip.connect_clicked(with(|p| p.skip_offer()));
     ui.undo.connect_clicked(with(|p| p.undo_skip()));
     let w = win.clone();
@@ -684,6 +720,10 @@ fn refresh(ui: &Rc<Ui>, p: &Rc<Player>) {
     match p.error.borrow().as_ref() {
         Some(e) => {
             ui.error_text.set_label(e);
+            let bot = p.error_bot_check.get();
+            ui.bot_help.set_visible(bot);
+            // Signed in, and videos aren't fetched with the account yet: offered here, with what it means.
+            ui.bot_account.set_visible(bot && crate::data::account::signed_in() && !crate::data::prefs::load().account_fetch && crate::yt::sandbox::supported());
             ui.error.set_visible(true);
         }
         None => ui.error.set_visible(false),

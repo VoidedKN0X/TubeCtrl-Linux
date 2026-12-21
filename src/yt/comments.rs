@@ -69,7 +69,7 @@ fn token_of(c: &Value) -> Option<String> {
 
 /// One page of comments (or replies) from `token`.
 pub async fn page(token: &str) -> anyhow::Result<CommentPage> {
-    let v = super::web("next", json!({ "continuation": token })).await?;
+    let v = super::watch("next", json!({ "continuation": token })).await?;
     Ok(parse(&v))
 }
 

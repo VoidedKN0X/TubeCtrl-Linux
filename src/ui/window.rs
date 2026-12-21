@@ -71,6 +71,14 @@ impl Window {
             crate::set_foreground(w.is_active() || w.is_visible());
             if w.is_active() {
                 crate::ui::lock::on_foreground();
+                // History sync (only when you turned it on): what you watched elsewhere, at most every quarter of an hour.
+                crate::data::history_sync::refresh(false, 1, |_| {});
+                // "Fetch videos with my account": the player code is made ready before the first video needs it.
+                if crate::data::prefs::load().account_fetch && crate::data::account::signed_in() {
+                    crate::rt::rt().spawn(async {
+                        let _ = crate::yt::playerjs::warm_up().await;
+                    });
+                }
             } else {
                 crate::ui::lock::on_background();
             }

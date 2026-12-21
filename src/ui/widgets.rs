@@ -270,6 +270,67 @@ pub fn confirm(win: &Window, title: &str, body: Option<&str>, confirm_label: &st
     d.present(Some(win.widget()));
 }
 
+/// Asks whether something done to the history here should be done in your YouTube account too.
+/// Nothing changes on YouTube unless "On YouTube too" is chosen; Cancel does nothing at all
+/// (without `cancel`, closing the dialog means "Only here").
+pub fn youtube_too(win: &Window, title: &str, body: &str, cancel: bool, only_here: impl Fn() + 'static, also_youtube: impl Fn() + 'static) {
+    let d = adw::AlertDialog::new(Some(title), Some(body));
+    if cancel {
+        d.add_responses(&[("cancel", t("Cancel"))]);
+    }
+    d.add_responses(&[("here", t("Only here")), ("youtube", t("On YouTube too"))]);
+    d.set_response_appearance("youtube", adw::ResponseAppearance::Destructive);
+    d.set_default_response(Some(if cancel { "cancel" } else { "here" }));
+    d.set_close_response(if cancel { "cancel" } else { "here" });
+    d.connect_response(None, move |_, r| match r {
+        "here" => only_here(),
+        "youtube" => also_youtube(),
+        _ => {}
+    });
+    d.present(Some(win.widget()));
+}
+
+/// Runs `work` (a change in your YouTube account you asked for) and says whether YouTube did it.
+pub fn on_youtube<F: std::future::Future<Output = bool> + 'static>(win: &Window, work: F) {
+    let w = win.clone();
+    crate::rt::spawn_local(async move {
+        let ok = work.await;
+        w.toast(if ok { t("Done on YouTube too") } else { t("YouTube didn't do it: nothing changed there") });
+    });
+}
+
+/// A dialog with a longer text to read (scrolls), and Close.
+pub fn text_dialog(win: &Window, title: &str, body: &str) {
+    let d = adw::AlertDialog::new(Some(title), None);
+    let l = gtk::Label::builder().label(body).wrap(true).wrap_mode(gtk::pango::WrapMode::WordChar).xalign(0.0).selectable(false).build();
+    let sc = gtk::ScrolledWindow::builder().child(&l).hscrollbar_policy(gtk::PolicyType::Never).max_content_height(420).propagate_natural_height(true).build();
+    d.set_extra_child(Some(&sc));
+    d.add_responses(&[("close", t("Close"))]);
+    d.set_close_response("close");
+    d.present(Some(win.widget()));
+}
+
+/// "Clear watch history?": here, and (only when you say so, with history sync on) in your YouTube account too.
+pub fn clear_history(win: &Window) {
+    use crate::data::{history_sync, library};
+    if history_sync::on() {
+        let w = win.clone();
+        youtube_too(
+            win,
+            t("Clear watch history?"),
+            t("Removes every video and resume position from the history on this phone.\n\n\"On YouTube too\" also clears the watch history of your YouTube account, on all your devices. That can't be undone."),
+            true,
+            library::clear_history,
+            move || {
+                library::clear_history();
+                on_youtube(&w, history_sync::clear_remote());
+            },
+        );
+    } else {
+        confirm(win, t("Clear watch history?"), Some(t("Removes every video and resume position from the history on this phone.")), t("Clear"), true, library::clear_history);
+    }
+}
+
 /// Asks for a line of text.
 pub fn prompt(win: &Window, title: &str, body: Option<&str>, initial: &str, placeholder: &str, confirm_label: &str, purpose: gtk::InputPurpose, on: impl Fn(String) + 'static) {
     let d = adw::AlertDialog::new(Some(title), body);

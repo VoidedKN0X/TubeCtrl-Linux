@@ -197,9 +197,60 @@ fn links_group(win: &Window) -> Group {
     g
 }
 
+/// How the last video was fetched while "Fetch videos with my account" is on; None before any.
+pub fn account_fetch_note() -> Option<String> {
+    let (with, note) = crate::yt::player::last_account();
+    Some(match with? {
+        true => t("Fetched with your account").to_string(),
+        false => {
+            let why = match note.as_str() {
+                "bot-check" => t("YouTube asked for the robot check with your account too").to_string(),
+                "refused" => t("YouTube refused the video for your account").to_string(),
+                "no-plain-addresses" | "no-streams" => t("YouTube only offered a streaming format TubeCtrl can't play").to_string(),
+                "addresses-refused" => t("the video's addresses were refused").to_string(),
+                other => f("it didn't work ({a0})", &[("a0", &other.trim_start_matches("failed: "))]),
+            };
+            f("Fetched without your account: {a0}", &[("a0", &why)])
+        }
+    })
+}
+
 /// How TubeCtrl reaches YouTube, and what to do when YouTube changes something.
 fn youtube_group(win: &Window, s: &prefs::Prefs) -> Group {
     let g = Group::new(Some(t("YouTube connection"))).with_footer(t("YouTube changes its private API often. TubeCtrl tries several player clients by itself and remembers the one that works; the fallback instance is only asked when all of them fail. A newer list of clients can be put in ~/.config/tubectrl/innertube.json without a new version."));
+    // Only with an account, and only when you turn it on: YouTube then sees what you play.
+    if crate::data::account::signed_in() {
+        let can_run = crate::yt::sandbox::supported();
+        let row = widgets::switch_row(
+            t("Fetch videos with my account"),
+            Some(if can_run {
+                t("YouTube then sees which videos you play, as in its own app. This gets around its robot check. YouTube doesn't allow unofficial apps: in rare cases it restricts an account that uses one.")
+            } else {
+                t("Not possible with this build: it has no JavaScript engine to run YouTube's player code safely.")
+            }),
+            Some("avatar-default-symbolic"),
+            s.account_fetch && can_run,
+            move |v| {
+                if !can_run {
+                    return;
+                }
+                update(|p| p.account_fetch = v);
+                // Made ready now, so the first video doesn't wait for it.
+                if v {
+                    rt::rt().spawn(async {
+                        let _ = crate::yt::playerjs::warm_up().await;
+                    });
+                }
+            },
+        );
+        row.set_sensitive(can_run);
+        g.add(&row);
+        if s.account_fetch && can_run {
+            if let Some(note) = account_fetch_note() {
+                g.add(&widgets::row(t("Last video"), Some(&note), Some("dialog-information-symbolic")));
+            }
+        }
+    }
     let mut clients = vec![("auto".to_string(), t("Automatic").to_string())];
     clients.extend(crate::yt::clients::player_keys().into_iter().map(|k| (k.clone(), k)));
     g.add(&widgets::choice_row(win, t("Player client"), Some("network-server-symbolic"), clients, s.player_client.clone(), |v| update(|p| p.player_client = v)));
@@ -306,14 +357,45 @@ fn privacy_group(win: &Window, s: &prefs::Prefs) -> Group {
         g.add(&fp);
         g.add(&widgets::choice_row(win, t("Lock again"), Some("preferences-system-time-symbolic"), lock_timeouts(), s.lock_timeout.clone(), |v| update(|p| p.lock_timeout = v)));
     }
-    g.add(&widgets::switch_row(t("Watch history"), Some(t("Remember what you watch, on this phone only")), Some("document-open-recent-symbolic"), s.history_enabled, |v| update(|p| p.history_enabled = v)));
+    let w = win.clone();
+    g.add(&widgets::switch_row(t("Watch history"), Some(t("Remember what you watch, on this phone only")), Some("document-open-recent-symbolic"), s.history_enabled, move |v| {
+        update(|p| p.history_enabled = v);
+        // With history sync on: the same in your YouTube account? Only when you say so.
+        if !crate::data::history_sync::on() {
+            return;
+        }
+        let w = w.clone();
+        if !v {
+            let w2 = w.clone();
+            widgets::youtube_too(&w, t("Pause YouTube's watch history too?"), t("\"On YouTube too\" stops your YouTube account from recording what you watch, on all your devices, until you turn it back on."), false, || {}, move || widgets::on_youtube(&w2, crate::data::history_sync::set_recording(false)));
+        } else {
+            // Turning it back on: only asks when YouTube's own history is in fact paused.
+            rt::spawn_local(async move {
+                if crate::data::history_sync::recording().await == Some(false) {
+                    let w2 = w.clone();
+                    widgets::youtube_too(&w, t("Turn YouTube's watch history back on too?"), t("Your YouTube account's watch history is paused. \"On YouTube too\" lets it record what you watch again, on all your devices."), false, || {}, move || widgets::on_youtube(&w2, crate::data::history_sync::set_recording(true)));
+                }
+            });
+        }
+    }));
     if crate::data::account::signed_in() {
-        g.add(&widgets::switch_row(t("Sync watch history with YouTube"), Some(t("Also tells your YouTube account what you watch and how far, for its history and for resuming on other devices")), Some("emblem-synchronizing-symbolic"), s.sync_history, |v| update(|p| p.sync_history = v)));
+        g.add(&widgets::switch_row(
+            t("Sync watch history with YouTube"),
+            Some(t("Both ways: YouTube records what you watch here and how far, and what you watch on your other devices shows in History here, with where you were. Not for Shorts. Off: TubeCtrl adds nothing to your YouTube history and doesn't read it.")),
+            Some("emblem-synchronizing-symbolic"),
+            s.sync_history,
+            |v| {
+                update(|p| p.sync_history = v);
+                if v {
+                    crate::data::history_sync::refresh(true, 1, |_| {});
+                }
+            },
+        ));
     }
     g.add(&widgets::switch_row(t("Search history"), None, Some("system-search-symbolic"), s.search_history, |v| update(|p| p.search_history = v)));
     let w = win.clone();
     g.add(&widgets::button_row(t("Clear watch history"), None, Some("edit-clear-all-symbolic"), move || {
-        widgets::confirm(&w, t("Clear watch history?"), Some(t("Removes every video and resume position from the history on this phone.")), t("Clear"), true, library::clear_history);
+        widgets::clear_history(&w);
     }));
     let w = win.clone();
     g.add(&widgets::button_row(t("Clear search history"), None, Some("edit-clear-symbolic"), move || {

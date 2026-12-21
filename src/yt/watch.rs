@@ -30,7 +30,7 @@ pub struct WatchInfo {
 }
 
 pub async fn info(id: &str) -> anyhow::Result<WatchInfo> {
-    let v = super::web("next", json!({ "videoId": id, "contentCheckOk": true, "racyCheckOk": true })).await?;
+    let v = super::watch("next", json!({ "videoId": id, "contentCheckOk": true, "racyCheckOk": true })).await?;
     Ok(parse(&v))
 }
 

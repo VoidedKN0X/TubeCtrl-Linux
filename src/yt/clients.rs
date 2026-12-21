@@ -62,6 +62,8 @@ impl ClientSpec {
 struct Overrides {
     web_version: Option<String>,
     player_clients: Vec<ClientSpec>,
+    /// The client that takes an account (its addresses need the player code).
+    account_client: Option<ClientSpec>,
 }
 
 fn overrides() -> Overrides {
@@ -85,6 +87,21 @@ pub fn tv() -> ClientSpec {
 }
 
 /// The client signed-in requests go through (web with cookies, TV with a token).
+/// The client videos are fetched with when "Fetch videos with my account" is on: the one yt-dlp uses
+/// with an account (2026.12: "tv_downgraded"). It takes the sign-in, asks for no proof-of-origin
+/// token, and its stream addresses are unscrambled with YouTube's player code (playerjs.rs).
+pub fn account() -> ClientSpec {
+    overrides().account_client.unwrap_or_else(|| spec("tv_downgraded", "TVHTML5", "5.20260707", 7, "Mozilla/5.0 (ChromiumStylePlatform) Cobalt/Version", json!({})))
+}
+
+/// `Streams::source` of videos fetched with your account.
+pub const ACCOUNT: &str = "account";
+
+/// The User-Agent the streams of `source` are fetched with.
+pub fn user_agent_of(source: &str) -> Option<String> {
+    if source == ACCOUNT { Some(account().user_agent) } else { players().into_iter().find(|c| c.key == source).map(|c| c.user_agent) }
+}
+
 pub fn signed_in() -> ClientSpec {
     if crate::data::account::client_key() == "tv" { tv() } else { web() }
 }
@@ -137,6 +154,11 @@ pub fn refused(video: &str, key: &str) {
 }
 
 /// [players] for one video: the clients refused for it last, the longest ago first among them.
+/// `key`'s addresses for `video` were refused while playing.
+pub fn was_refused(video: &str, key: &str) -> bool {
+    REFUSED.lock().map(|r| r.iter().any(|(v, k)| v == video && k == key)).unwrap_or(false)
+}
+
 pub fn players_for(video: &str) -> Vec<ClientSpec> {
     let refused: Vec<String> = REFUSED.lock().map(|r| r.iter().filter(|(v, _)| v == video).map(|(_, k)| k.clone()).collect()).unwrap_or_default();
     let mut list = players();

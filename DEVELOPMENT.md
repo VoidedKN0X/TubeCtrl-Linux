@@ -16,7 +16,7 @@ Test hooks exist only in builds with the `testhooks` feature (`scripts/build-pho
 `TUBECTRL_PAGE` (watch/<id>[/<s>], channel/<id>, playlist/<id>, search/<q>, settings,
 sponsorblock, signin, signin-browser-cookies, signin-browser, signin-code, …), `TUBECTRL_THEME`, `TUBECTRL_HW_DECODE=0`,
 `TUBECTRL_PLAYER_CLIENTS`, `TUBECTRL_TEST_SEEKS`, `TUBECTRL_TEST_HANG`, `TUBECTRL_TEST_BACK`,
-`TUBECTRL_TEST_CLOSE`, `TUBECTRL_TEST_SHORTS_NEXT`, `TUBECTRL_TEST_TAB_LATER=<s>:<tab>`, `TUBECTRL_TEST_PAUSE=<s>[,<s>…]`, `TUBECTRL_SIGNIN_UA`, `TUBECTRL_WIDTHS=<s>`
+`TUBECTRL_TEST_CLOSE`, `TUBECTRL_TEST_SHORTS_NEXT`, `TUBECTRL_TEST_TAB_LATER=<s>:<tab>`, `TUBECTRL_TEST_PAUSE=<s>[,<s>…]`, `TUBECTRL_TEST_ACCOUNT="NAME=value; …"` (a made-up cookie sign-in without the keyring, for a local stand-in of YouTube with `TUBECTRL_INNERTUBE_BASE`), `TUBECTRL_SIGNIN_UA`, `TUBECTRL_WIDTHS=<s>`
 (prints widgets that stick out past the window's edge), `TUBECTRL_TEST_SCROLL=<s>` (scrolls the
 watch page to the end, prints how far and which gestures could take a swipe), `TUBECTRL_TEST_DESC=<s>`
 (description sheet), `TUBECTRL_TEST_FRAMES=<s>` (scrolls the tab's list for 4 s and prints frame
@@ -41,3 +41,7 @@ Releases are built by GitHub Actions, not on the PC (`.github/workflows/ci.yml`)
 `Cargo.toml`, write the release note as the commit message's body, push to main. The tests run first;
 then `scripts/make-release.sh` builds the tarball natively on aarch64 in Alpine edge, and the release is
 published with the tarball, its SHA-256 and a build attestation.
+
+## Fetching videos with an account (the player code)
+
+`src/yt/playerjs.rs` downloads YouTube's player JavaScript (cached by version id under `~/.cache/tubectrl/player`), builds the script for yt-dlp's solver (`data/solver`, yt-dlp/ejs 0.9.0, the files yt-dlp's vendor list names by hash) and rewrites the stream addresses; `src/yt/sandbox.rs` runs that script in a child process (`tubectrl --js-sandbox`: a bare JavaScriptCore context, inside bubblewrap when it is installed). YouTube's player code is never committed. `cargo test` runs the real solver on a real player when `TUBECTRL_PLAYER_JS` points at the pinned file whose id and SHA-256 are in `tests/solver-vectors.json`, and skips that test otherwise.

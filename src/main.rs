@@ -82,6 +82,12 @@ pub fn exe_path() -> String {
 }
 
 fn main() -> gtk::glib::ExitCode {
+    // The sandbox child (YouTube's player code for "Fetch videos with my account"): reads one script,
+    // runs it in a bare JavaScript engine, prints the result. Nothing else of TubeCtrl starts.
+    if std::env::args().nth(1).as_deref() == Some(yt::sandbox::CHILD_ARG) {
+        data::guard::harden_process();
+        yt::sandbox::child_main();
+    }
     tracing_subscriber::fmt()
         .with_env_filter(tracing_subscriber::EnvFilter::try_from_env("TUBECTRL_LOG").unwrap_or_else(|_| "warn".into()))
         .init();

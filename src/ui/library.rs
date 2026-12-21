@@ -192,12 +192,17 @@ fn list_page(win: &Window, title: &str, empty: (&'static str, &'static str), get
 pub fn open_history(win: &Window) {
     let (page, header) = list_page(win, t("History"), (t("No history"), t("Videos you watch show up here.")), || library::with(|l| l.history.iter().map(|h| h.video.clone()).collect()), |_| Ctx::History);
     let w = win.clone();
-    let clear = widgets::icon_button("edit-clear-all-symbolic", t("Clear history"), move |_| {
-        widgets::confirm(&w, t("Clear watch history?"), Some(t("Removes every video and resume position from the history on this phone.")), t("Clear"), true, library::clear_history);
-    });
+    let clear = widgets::icon_button("edit-clear-all-symbolic", t("Clear history"), move |_| widgets::clear_history(&w));
     clear.add_css_class("square-button");
     header.pack_end(&clear);
     win.push(&page);
+    // With history sync on: what you watched on your other devices, read now (three pages).
+    let w = win.clone();
+    crate::data::history_sync::refresh(true, 3, move |r| match r {
+        Some(Err(e)) => w.toast(&crate::i18n::f("Your YouTube history couldn't be read: {a0}", &[("a0", &e)])),
+        Some(Ok(())) if crate::data::history_sync::paused() == Some(true) => w.toast(t("Your YouTube account's watch history is paused: YouTube doesn't record what you watch, here or elsewhere.")),
+        _ => {}
+    });
 }
 
 pub fn open_watch_later(win: &Window) {

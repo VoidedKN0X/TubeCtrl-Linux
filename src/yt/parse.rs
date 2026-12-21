@@ -142,6 +142,8 @@ fn video_renderer(v: &Value) -> Option<Video> {
         short: v.pointer("/navigationEndpoint/reelWatchEndpoint").is_some(),
         channel_avatar: v.pointer("/channelThumbnailSupportedRenderers/channelThumbnailWithLinkRenderer/thumbnail").and_then(small_thumb).or_else(|| v.get("channelThumbnail").and_then(small_thumb)),
         thumbnail: if live { v.get("thumbnail").and_then(best_thumb) } else { None },
+        // Lists fetched with your account say how far you got (the red line under a picture on youtube.com).
+        watched_percent: v.get("thumbnailOverlays").and_then(Value::as_array).and_then(|a| a.iter().find_map(|o| o.pointer("/thumbnailOverlayResumePlaybackRenderer/percentDurationWatched").and_then(|p| p.as_u64().or_else(|| p.as_str().and_then(|s| s.parse().ok()))))).filter(|p| (1..=100).contains(p)).map(|p| p as u8),
         ..Default::default()
     })
 }

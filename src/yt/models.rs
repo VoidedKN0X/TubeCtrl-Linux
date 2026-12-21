@@ -23,6 +23,9 @@ pub struct Video {
     pub channel_avatar: Option<String>,
     /// A picture other than the usual one at i.ytimg.com/vi/<id>/ (live thumbnails, shorts).
     pub thumbnail: Option<String>,
+    /// How much of it your YouTube account has watched (1..=100), on lists fetched signed in.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub watched_percent: Option<u8>,
 }
 
 impl Video {

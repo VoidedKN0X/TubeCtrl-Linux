@@ -22,12 +22,15 @@ pub mod links;
 pub mod models;
 pub mod parse;
 pub mod player;
+pub mod playerjs;
+pub mod sandbox;
 pub mod playlist;
 pub mod search;
 pub mod shorts;
 pub mod text;
 pub mod watch;
 pub mod me;
+pub mod history;
 
 use std::sync::{Mutex, OnceLock};
 use std::time::Duration;
@@ -46,6 +49,8 @@ pub struct YtError {
     pub message: String,
     /// The video can't be played at all (private, removed, age-restricted, …), not a client problem.
     pub final_answer: bool,
+    /// YouTube wants a sign-in before it plays this here: its check against automated use (often a VPN's address).
+    pub bot_check: bool,
 }
 
 impl std::fmt::Display for YtError {
@@ -56,7 +61,7 @@ impl std::fmt::Display for YtError {
 impl std::error::Error for YtError {}
 
 pub fn fail<T>(message: impl Into<String>) -> anyhow::Result<T> {
-    Err(YtError { message: message.into(), final_answer: false }.into())
+    Err(YtError { message: message.into(), final_answer: false, bot_check: false }.into())
 }
 
 /// The one HTTP client (rustls, gzip, timeouts).
@@ -96,8 +101,9 @@ pub async fn visitor_data() -> anyhow::Result<String> {
     if let Some(v) = VISITOR.lock().ok().and_then(|v| v.clone()) {
         return Ok(v);
     }
+    let base = crate::hook!("TUBECTRL_INNERTUBE_BASE").ok().filter(|_| crate::test_mode() || cfg!(test)).unwrap_or_else(|| "https://www.youtube.com".into());
     let body = http()
-        .get("https://www.youtube.com/sw.js_data")
+        .get(format!("{base}/sw.js_data"))
         .header("Cookie", "SOCS=CAI; PREF=hl=en&tz=UTC")
         .send()
         .await?
@@ -141,7 +147,20 @@ pub fn reset_visitor() {
 
 /// POSTs `body` (plus the client context) to InnerTube's `endpoint` ("browse", "next", "search",
 /// "player", "reel/reel_watch_sequence", …) as `client`.
-pub async fn call(endpoint: &str, client: &ClientSpec, mut body: Value) -> anyhow::Result<Value> {
+pub async fn call(endpoint: &str, client: &ClientSpec, body: Value) -> anyhow::Result<Value> {
+    call_as(endpoint, client, body, true).await
+}
+
+/// The watch page of the video you play (details, related videos, comments). It names that video,
+/// so it only goes out with your account when you let YouTube see what you play ("Fetch videos
+/// with my account" or history sync); otherwise without it, and your own rating isn't shown.
+pub async fn watch(endpoint: &str, body: Value) -> anyhow::Result<Value> {
+    let p = crate::data::prefs::read_fresh();
+    call_as(endpoint, &clients::web(), body, p.account_fetch || p.sync_history).await
+}
+
+/// `with_account` false: without the sign-in, whatever the client.
+pub async fn call_as(endpoint: &str, client: &ClientSpec, mut body: Value, with_account: bool) -> anyhow::Result<Value> {
     let vd = match visitor_data().await {
         Ok(v) => v,
         // No connection: the request itself would only wait for the same answer.
@@ -156,7 +175,7 @@ pub async fn call(endpoint: &str, client: &ClientSpec, mut body: Value) -> anyho
     // Tests point InnerTube at a local mock (a test instance or cargo test only).
     let base = crate::hook!("TUBECTRL_INNERTUBE_BASE").ok().filter(|_| crate::test_mode() || cfg!(test)).unwrap_or_else(|| format!("https://{}", client.host));
     let url = format!("{base}/youtubei/v1/{endpoint}?prettyPrint=false");
-    let auth = crate::data::account::auth_headers(&client.key).await;
+    let auth = if with_account { crate::data::account::auth_headers(&client.key).await } else { vec![] };
     let signed = !auth.is_empty();
     let mut req = http()
         .post(&url)

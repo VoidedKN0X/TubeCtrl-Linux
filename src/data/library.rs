@@ -63,6 +63,140 @@ pub struct Library {
     pub saved_playlists: Vec<Playlist>,
     pub searches: Vec<String>,
     pub stats: Stats,
+    /// History sync: per video, the watched share (1..=100) your YouTube account had when TubeCtrl
+    /// last looked or last reported. A different share on the next look means you watched on
+    /// another device since, so YouTube's position is the newer one.
+    pub yt_seen: HashMap<String, u8>,
+    /// Videos you removed from the history here but kept on YouTube: not brought back until you
+    /// watch them again.
+    pub yt_hidden: std::collections::BTreeSet<String>,
+}
+
+/// One entry of your YouTube history: the video, the watched share and roughly when (Unix
+/// seconds), as far as YouTube says.
+#[derive(Clone, Debug)]
+pub struct Remote {
+    pub video: Video,
+    pub percent: Option<u8>,
+    pub at: Option<i64>,
+}
+
+impl Library {
+    /// YouTube's share differs from what was last seen there: you watched on another device since.
+    pub fn remote_changed(&self, id: &str, percent: Option<u8>) -> bool {
+        match (self.yt_seen.get(id), percent) {
+            (Some(base), Some(p)) => (p as i32 - *base as i32).abs() > 1,
+            _ => false,
+        }
+    }
+
+    /// TubeCtrl told YouTube how far you are: that is now what YouTube has.
+    pub fn reported(&mut self, id: &str, pos_ms: i64, dur_ms: i64) {
+        if id.is_empty() || dur_ms <= 0 {
+            return;
+        }
+        self.yt_seen.insert(id.to_string(), (pos_ms * 100 / dur_ms).clamp(1, 100) as u8);
+        self.trim_seen();
+    }
+
+    fn trim_seen(&mut self) {
+        if self.yt_seen.len() > HISTORY_MAX * 2 {
+            let keep: std::collections::HashSet<&String> = self.history.iter().map(|h| &h.video.id).collect();
+            self.yt_seen.retain(|k, _| keep.contains(k));
+        }
+    }
+
+    /// Removes one entry here. What YouTube has of it stays hidden here (it is only removed there when you say so).
+    pub fn remove_history(&mut self, id: &str) {
+        self.history.retain(|h| h.video.id != id);
+        self.positions.remove(id);
+        if self.yt_seen.contains_key(id) {
+            self.yt_hidden.insert(id.to_string());
+        }
+    }
+
+    pub fn clear_all_history(&mut self) {
+        self.history.clear();
+        self.positions.clear();
+        self.yt_hidden = self.yt_seen.keys().cloned().collect();
+    }
+
+    /// After the same was done on YouTube: nothing left to remember about it (None: about anything).
+    pub fn forget_remote(&mut self, id: Option<&str>) {
+        match id {
+            Some(id) => {
+                self.yt_seen.remove(id);
+                self.yt_hidden.remove(id);
+            }
+            None => {
+                self.yt_seen.clear();
+                self.yt_hidden.clear();
+            }
+        }
+    }
+
+    /// Your YouTube history (`remote`, newest first) merged into this one, by video: entries this
+    /// phone doesn't have are added where YouTube files them; a video you watched further on another
+    /// device since the last look moves up and takes YouTube's position; a position only this phone
+    /// has, or one YouTube hasn't changed, stays.
+    pub fn merge_remote(&mut self, remote: &[Remote], now: i64) {
+        let mut anchor = now;
+        for r in remote {
+            let id = &r.video.id;
+            if id.is_empty() {
+                continue;
+            }
+            let base = self.yt_seen.get(id).copied();
+            let changed = matches!((base, r.percent), (Some(b), Some(p)) if (p as i32 - b as i32).abs() > 1);
+            if let Some(p) = r.percent {
+                self.yt_seen.insert(id.clone(), p);
+            }
+            if self.yt_hidden.contains(id) {
+                if !changed {
+                    continue;
+                }
+                self.yt_hidden.remove(id);
+            }
+            let t = (anchor - 1).min(r.at.unwrap_or(anchor - 1));
+            let local = self.history.iter().position(|h| h.video.id == *id);
+            match local {
+                None => {
+                    self.history.push(HistoryEntry { video: r.video.clone(), watched_at: t });
+                    anchor = t;
+                }
+                Some(i) if changed && self.history[i].watched_at < t => {
+                    self.history[i].watched_at = t;
+                    anchor = t;
+                }
+                _ => {}
+            }
+            let known = local.and_then(|i| self.history[i].video.duration_s);
+            let dur_ms = r.video.duration_s.or(known).map(|s| s as i64 * 1000).or_else(|| self.positions.get(id).map(|p| p.1)).unwrap_or(0);
+            if let Some(p) = r.percent {
+                if dur_ms > 0 && !r.video.short && (changed || (base.is_none() && !self.positions.contains_key(id))) {
+                    self.positions.insert(id.clone(), (if p >= 95 { dur_ms } else { dur_ms * p as i64 / 100 }, dur_ms));
+                }
+            }
+        }
+        self.history.sort_by(|a, b| b.watched_at.cmp(&a.watched_at));
+        self.history.truncate(HISTORY_MAX);
+        self.trim_seen();
+    }
+
+    /// Where you left `id` (ms), when it's worth resuming (not in the first or last few seconds).
+    pub fn resume_at(&self, id: &str) -> Option<i64> {
+        let (pos, dur) = self.positions.get(id).copied()?;
+        (pos > 5_000 && (dur <= 0 || pos < dur - 10_000)).then_some(pos)
+    }
+}
+
+/// A watched share of 1..94 % of a known length, as a position (ms); nothing for "just started" or "finished".
+pub fn resume_from_percent(percent: Option<u8>, duration_s: Option<u32>) -> Option<i64> {
+    let (p, d) = (percent? as i64, duration_s? as i64);
+    if d < 30 || !(1..=94).contains(&p) {
+        return None;
+    }
+    Some(d * 10 * p).filter(|ms| *ms > 5_000)
 }
 
 pub fn now() -> i64 {
@@ -129,6 +263,11 @@ pub fn update(f: impl FnOnce(&mut Library)) {
         write(lib);
     });
     changed();
+}
+
+/// A change the screens needn't hear about (what YouTube was told).
+pub fn update_silently(f: impl FnOnce(&mut Library)) {
+    update_quiet(f)
 }
 
 /// Changes positions often (while playing): saved, but the screens aren't told.
@@ -207,27 +346,26 @@ pub fn watched(v: &Video) {
         };
         l.history.insert(0, HistoryEntry { video, watched_at: now() });
         l.history.truncate(HISTORY_MAX);
+        l.yt_hidden.remove(&v.id);
     });
 }
 
 pub fn remove_from_history(id: &str) {
-    update(|l| {
-        l.history.retain(|h| h.video.id != id);
-        l.positions.remove(id);
-    });
+    update(|l| l.remove_history(id));
 }
 
 pub fn clear_history() {
-    update(|l| {
-        l.history.clear();
-        l.positions.clear();
-    });
+    update(|l| l.clear_all_history());
 }
 
-/// Where you left `id` (ms), when it's worth resuming (not in the first or last few seconds).
-pub fn resume_position(id: &str) -> Option<i64> {
-    let (pos, dur) = with(|l| l.positions.get(id).copied())?;
-    (pos > 5_000 && (dur <= 0 || pos < dur - 10_000)).then_some(pos)
+/// Where `v` starts: your YouTube account's position (from the list it was opened from, with
+/// history sync on) when this phone has none of its own, or when YouTube's changed since TubeCtrl
+/// last looked (then you watched further on another device); else this phone's.
+pub fn resume_for(v: &Video, sync: bool) -> Option<i64> {
+    with(|l| {
+        let remote = if sync { resume_from_percent(v.watched_percent, v.duration_s) } else { None };
+        remote.filter(|_| !l.positions.contains_key(&v.id) || l.remote_changed(&v.id, v.watched_percent)).or_else(|| l.resume_at(&v.id))
+    })
 }
 
 /// How far into `id` you got (0..=1), for the progress line on pictures.
@@ -388,6 +526,10 @@ pub fn merge(other: Library, replace: bool) -> (usize, usize, usize) {
         for (k, v) in other.positions {
             l.positions.entry(k).or_insert(v);
         }
+        for (k, v) in other.yt_seen {
+            l.yt_seen.entry(k).or_insert(v);
+        }
+        l.yt_hidden.extend(other.yt_hidden);
         for p in other.playlists {
             match l.playlists.iter_mut().find(|x| x.name == p.name) {
                 Some(x) => {
@@ -426,4 +568,101 @@ pub fn wipe() {
     let _ = std::fs::remove_file(path());
     let _ = std::fs::remove_file(data_dir().join("feed.json"));
     changed();
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn video(id: &str, dur: u32) -> Video {
+        Video { id: id.into(), duration_s: Some(dur), ..Default::default() }
+    }
+
+    fn remote(id: &str, dur: u32, percent: Option<u8>, at: Option<i64>) -> Remote {
+        Remote { video: video(id, dur), percent, at }
+    }
+
+    const NOW: i64 = 1_800_000_000;
+
+    #[test]
+    fn first_look_adds_what_the_phone_does_not_have() {
+        let mut l = Library::default();
+        l.history.push(HistoryEntry { video: video("bbbbbbbbbbb", 1200), watched_at: NOW - 500 });
+        l.positions.insert("bbbbbbbbbbb".into(), (300_000, 1_200_000));
+        let feed = [remote("aaaaaaaaaaa", 600, Some(40), None), remote("bbbbbbbbbbb", 1200, Some(100), Some(NOW - 86_400)), remote("ccccccccccc", 300, None, Some(NOW - 9 * 86_400))];
+        l.merge_remote(&feed, NOW);
+        // Newest first: today's from YouTube, then the phone's own, then the older day.
+        assert_eq!(l.history.iter().map(|h| h.video.id.as_str()).collect::<Vec<_>>(), ["aaaaaaaaaaa", "bbbbbbbbbbb", "ccccccccccc"]);
+        // YouTube's position where the phone has none; the phone's own is kept the first time both have one.
+        assert_eq!(l.resume_at("aaaaaaaaaaa"), Some(240_000));
+        assert_eq!(l.resume_at("bbbbbbbbbbb"), Some(300_000));
+        assert_eq!(l.yt_seen.get("aaaaaaaaaaa"), Some(&40));
+        assert!(l.history[2].watched_at < NOW - 8 * 86_400);
+        // The same page again changes nothing.
+        let before = (l.history.clone().into_iter().map(|h| (h.video.id, h.watched_at)).collect::<Vec<_>>(), l.positions.clone());
+        l.merge_remote(&feed, NOW + 60);
+        assert_eq!(before, (l.history.iter().map(|h| (h.video.id.clone(), h.watched_at)).collect::<Vec<_>>(), l.positions.clone()));
+    }
+
+    #[test]
+    fn watched_further_on_another_device_wins() {
+        let mut l = Library::default();
+        l.history.push(HistoryEntry { video: video("aaaaaaaaaaa", 600), watched_at: NOW - 5000 });
+        l.history.insert(0, HistoryEntry { video: video("zzzzzzzzzzz", 100), watched_at: NOW - 100 });
+        l.positions.insert("aaaaaaaaaaa".into(), (60_000, 600_000));
+        // TubeCtrl reported 10 %: that is what YouTube has.
+        l.reported("aaaaaaaaaaa", 60_000, 600_000);
+        assert_eq!(l.yt_seen.get("aaaaaaaaaaa"), Some(&10));
+        assert!(!l.remote_changed("aaaaaaaaaaa", Some(10)) && !l.remote_changed("aaaaaaaaaaa", Some(11)) && l.remote_changed("aaaaaaaaaaa", Some(40)));
+        // YouTube now says 40 %: watched on the TV since. Its position is the newer one, and the video moves to the top.
+        l.merge_remote(&[remote("aaaaaaaaaaa", 600, Some(40), None)], NOW);
+        assert_eq!(l.resume_at("aaaaaaaaaaa"), Some(240_000));
+        assert_eq!(l.history[0].video.id, "aaaaaaaaaaa");
+        // Watched to the end elsewhere: finished here too (nothing to resume).
+        l.merge_remote(&[remote("aaaaaaaaaaa", 600, Some(100), None)], NOW + 10);
+        assert_eq!(l.resume_at("aaaaaaaaaaa"), None);
+        assert_eq!(l.positions.get("aaaaaaaaaaa"), Some(&(600_000, 600_000)));
+    }
+
+    #[test]
+    fn a_newer_position_on_this_phone_stays() {
+        let mut l = Library::default();
+        l.merge_remote(&[remote("aaaaaaaaaaa", 600, Some(40), None)], NOW);
+        // Watched on here to 80 %, the report didn't get through; YouTube still says 40 %: unchanged there, so the phone's stays.
+        l.positions.insert("aaaaaaaaaaa".into(), (480_000, 600_000));
+        l.merge_remote(&[remote("aaaaaaaaaaa", 600, Some(40), None)], NOW + 100);
+        assert_eq!(l.resume_at("aaaaaaaaaaa"), Some(480_000));
+    }
+
+    #[test]
+    fn removed_only_here_stays_away_until_watched_again() {
+        let feed = [remote("aaaaaaaaaaa", 600, Some(40), None), remote("ccccccccccc", 300, None, None)];
+        let mut l = Library::default();
+        l.merge_remote(&feed, NOW);
+        l.remove_history("aaaaaaaaaaa");
+        assert!(l.yt_hidden.contains("aaaaaaaaaaa"));
+        // Still on YouTube, unchanged: not brought back.
+        l.merge_remote(&feed, NOW + 10);
+        assert!(!l.history.iter().any(|h| h.video.id == "aaaaaaaaaaa"));
+        // Watched further on another device: it is history again.
+        l.merge_remote(&[remote("aaaaaaaaaaa", 600, Some(70), None)], NOW + 20);
+        assert!(l.history.iter().any(|h| h.video.id == "aaaaaaaaaaa"));
+        assert_eq!(l.resume_at("aaaaaaaaaaa"), Some(420_000));
+        // Cleared only here: what YouTube still has (and says how far) doesn't come back.
+        l.clear_all_history();
+        let feed = [remote("aaaaaaaaaaa", 600, Some(70), None), remote("ccccccccccc", 300, None, None)];
+        l.merge_remote(&feed, NOW + 30);
+        assert_eq!(l.history.iter().map(|h| h.video.id.as_str()).collect::<Vec<_>>(), ["ccccccccccc"]);
+        // Removed or cleared on YouTube too: forgotten altogether.
+        l.forget_remote(None);
+        assert!(l.yt_seen.is_empty() && l.yt_hidden.is_empty());
+    }
+
+    #[test]
+    fn resume_from_the_account() {
+        assert_eq!(resume_from_percent(Some(50), Some(600)), Some(300_000));
+        for (p, d) in [(Some(100), Some(600)), (Some(97), Some(600)), (None, Some(600)), (Some(50), None), (Some(50), Some(20)), (Some(1), Some(300))] {
+            assert_eq!(resume_from_percent(p, d), None);
+        }
+    }
 }
