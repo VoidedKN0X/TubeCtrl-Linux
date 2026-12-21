@@ -68,6 +68,12 @@
     <content_attribute id="language-profanity">moderate</content_attribute>
   </content_rating>
   <releases>
+    <release version="1.1.0" date="2026-12-21">
+      <description>
+        <p>Fetch videos with my account (Settings, YouTube connection; off unless you turn it on, only when signed in): TubeCtrl asks YouTube for videos as you, which gets around "Sign in to confirm you are not a bot" on a VPN. YouTube then sees which videos you play, as in its own app, and in rare cases restricts an account that uses an unofficial app. The robot-check message in the player offers it. Sync watch history with YouTube now works both ways: History also shows what you watched on other devices, with where you were, and removing, clearing or pausing the history asks whether to do the same on YouTube. With both switches off, YouTube is no longer told with your sign-in which video you open. Not tested with a real account (none may be used): tested on the phone against a local stand-in for YouTube with its real player code.</p>
+      </description>
+      <url type="details">https://github.com/VoidedKN0X/TubeCtrl-Linux/releases/tag/v1.1.0</url>
+    </release>
     <release version="1.0.9" date="2026-12-18">
       <description>
         <p>Signed in to YouTube: what you watch is only sent to your account when you turn on the new switch "Sync watch history with YouTube" in Settings. Until now it was sent whenever Watch history was on, although that says "on this phone only". If you used it to resume on other devices, switch it on once.</p>
