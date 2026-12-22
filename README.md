@@ -1,6 +1,6 @@
 # TubeCtrl for Linux phones
 
-[![Tests](https://github.com/VoidedKN0X/TubeCtrl-Linux/actions/workflows/ci.yml/badge.svg?branch=main&event=push)](https://github.com/VoidedKN0X/TubeCtrl-Linux/actions/workflows/ci.yml)
+[![Tests](https://github.com/VoidedKN0X/TubeCtrl-Linux/actions/workflows/ci.yml/badge.svg?branch=main&event=push)](https://github.com/VoidedKN0X/TubeCtrl-Linux/actions/workflows/ci.yml) [![Latest release](https://img.shields.io/github/v/release/VoidedKN0X/TubeCtrl-Linux?label=release)](https://github.com/VoidedKN0X/TubeCtrl-Linux/releases/latest) [![License: GPL-3.0](https://img.shields.io/badge/license-GPL--3.0-blue)](LICENSE)
 
 YouTube without ads, with SponsorBlock, Return YouTube Dislike and DeArrow built in, as a native
 GTK4/libadwaita app for Linux phones (postmarketOS / Alpine, aarch64, Phosh), in English, Dutch,
@@ -166,6 +166,46 @@ sh install.sh
 All of these are already on a Phosh install with the other Ctrl apps (webkit2gtk-6.0 is needed for
 the Google sign-in page).
 
+## Built by GitHub
+
+**Built by GitHub, not on a personal computer.** Releases are built by [GitHub Actions](.github/workflows/ci.yml)
+from the code in this repository, natively on aarch64 in Alpine edge, after the tests pass; the job that
+builds has no secrets and the job that publishes runs none of the app's code.
+
+**Check a download.** Compare `sha256sum TubeCtrl-Linux-<version>-aarch64-alpine.tar.gz` with the SHA-256 in
+the release notes, and check where it was built with the [GitHub CLI](https://cli.github.com/):
+`gh attestation verify TubeCtrl-Linux-<version>-aarch64-alpine.tar.gz -R VoidedKN0X/TubeCtrl-Linux --signer-workflow VoidedKN0X/ctrl-apk/.github/workflows/app-release.yml`
+(the release workflow is shared by all Ctrl apps and lives in the Ctrl apk repository).
+
+## Privacy
+
+TubeCtrl has no server of its own and no analytics. It only talks to the servers and services you set up or that the app is for, and sends your data, sign-ins and keys nowhere else.
+
+## Security
+
+Found a security problem? Please don't open a public issue: [report it privately](https://github.com/VoidedKN0X/TubeCtrl-Linux/security/advisories/new). [SECURITY.md](SECURITY.md) says what counts, which versions get fixes and how releases are built and protected.
+
+## Not possible on Phosh (and other limits)
+
+Picture-in-picture doesn't exist on Phosh (no floating windows): TubeCtrl has its own mini player
+inside the app instead, and background playback with lock-screen controls. Phosh has no share
+sheet: Share copies the link. Linux picks one app for all https:// links, not one per site, so
+"Web links too" makes TubeCtrl the handler of every web link and it hands non-YouTube links straight
+to the browser that had them (turning it off gives them back). Downloads are intentionally not part
+of TubeCtrl (streaming only). Writing comments, live chat, memberships, YouTube Music, and
+age-restricted or members-only videos (they need a signed-in web player that YouTube guards with
+"proof of origin" tokens) are not supported. Signing in goes through your web browser (or the TV
+app's device code, or an embedded browser view that Google often refuses); Google could change what it
+allows at any time; YouTube's terms don't allow third-party clients, so signing in is at your own
+risk. The cookie import was tested with synthetic Firefox-family (cookies only in the write-ahead
+log, as while the browser runs) and Chromium-family profiles (v10/v11 values, yt-dlp's test
+vectors) and the signed-in calls, account-based fetching and history sync against a local stand-in
+for YouTube (with YouTube's real player code); no real account
+was used, so the first real sign-in is for you to check. In rare cases YouTube restricts an account
+used by an unofficial app; "Fetch videos with my account" makes that more likely than signing in alone. YouTube can break the anonymous streams too; see "When YouTube changes something".
+
+Building from source and testing: see [DEVELOPMENT.md](DEVELOPMENT.md).
+
 ## The Ctrl series
 
 Native apps for self-hosted services and everyday tools, all with the same design. Most of them exist for Android and for Linux phones (postmarketOS / Phosh). The Android apps install from their Releases page or the [CtrlF-Droid](https://github.com/VoidedKN0X/CtrlF-Droid) F-Droid repo, the Linux apps with apk from the [Ctrl apk repository](https://github.com/VoidedKN0X/ctrl-apk).
@@ -225,39 +265,7 @@ Native apps for self-hosted services and everyday tools, all with the same desig
 | WakeCtrl | Keep the screen awake, per app or while charging | [WakeCtrl](https://github.com/VoidedKN0X/WakeCtrl) | – |
 | WrtCtrl | Manage your OpenWrt router | [WrtCtrl](https://github.com/VoidedKN0X/WrtCtrl) | [WrtCtrl-Linux](https://github.com/VoidedKN0X/WrtCtrl-Linux) |
 
-## Built by GitHub
-
-**Built by GitHub, not on a personal computer.** Releases are built by [GitHub Actions](.github/workflows/ci.yml)
-from the code in this repository, natively on aarch64 in Alpine edge, after the tests pass; the job that
-builds has no secrets and the job that publishes runs none of the app's code.
-
-**Check a download.** Compare `sha256sum TubeCtrl-Linux-<version>-aarch64-alpine.tar.gz` with the SHA-256 in
-the release notes, and check where it was built with the [GitHub CLI](https://cli.github.com/):
-`gh attestation verify TubeCtrl-Linux-<version>-aarch64-alpine.tar.gz -R VoidedKN0X/TubeCtrl-Linux --signer-workflow VoidedKN0X/ctrl-apk/.github/workflows/app-release.yml`
-(the release workflow is shared by all Ctrl apps and lives in the Ctrl apk repository).
-
-## Licence
+## License
 
 GPL-3.0-only. The like, dislike, subscriptions, bell and shield glyphs are Material Icons
 (Apache 2.0). Not affiliated with YouTube or Google.
-
-## Not possible on Phosh (and other limits)
-
-Picture-in-picture doesn't exist on Phosh (no floating windows): TubeCtrl has its own mini player
-inside the app instead, and background playback with lock-screen controls. Phosh has no share
-sheet: Share copies the link. Linux picks one app for all https:// links, not one per site, so
-"Web links too" makes TubeCtrl the handler of every web link and it hands non-YouTube links straight
-to the browser that had them (turning it off gives them back). Downloads are intentionally not part
-of TubeCtrl (streaming only). Writing comments, live chat, memberships, YouTube Music, and
-age-restricted or members-only videos (they need a signed-in web player that YouTube guards with
-"proof of origin" tokens) are not supported. Signing in goes through your web browser (or the TV
-app's device code, or an embedded browser view that Google often refuses); Google could change what it
-allows at any time; YouTube's terms don't allow third-party clients, so signing in is at your own
-risk. The cookie import was tested with synthetic Firefox-family (cookies only in the write-ahead
-log, as while the browser runs) and Chromium-family profiles (v10/v11 values, yt-dlp's test
-vectors) and the signed-in calls, account-based fetching and history sync against a local stand-in
-for YouTube (with YouTube's real player code); no real account
-was used, so the first real sign-in is for you to check. In rare cases YouTube restricts an account
-used by an unofficial app; "Fetch videos with my account" makes that more likely than signing in alone. YouTube can break the anonymous streams too; see "When YouTube changes something".
-
-Building from source and testing: see [DEVELOPMENT.md](DEVELOPMENT.md).
