@@ -68,6 +68,12 @@
     <content_attribute id="language-profanity">moderate</content_attribute>
   </content_rating>
   <releases>
+    <release version="1.1.1" date="2026-12-22">
+      <description>
+        <p>Home no longer stops after a few dozen videos: it was a fixed page (at most 24 recommendations, 6 from subscriptions, 8 related and 4 per Explore topic) and now goes on as you scroll. Signed in, YouTube's own Home feed continues under the page for as long as YouTube has more; signed out, where YouTube has no Home feed, it continues with more like the videos you watched last, the rest of your subscriptions' new videos and the rest of Explore, and says where that ends. Search results, channels, playlists, your account's lists and comments no longer end silently when a page fails or comes back empty: there is a Retry row, empty pages are skipped, and "That's all for now" only shows at the real end; related videos have Show more; Subscriptions (signed out) shows all the channel feeds give instead of 150. Long lists stay light: only the rows near the screen are kept (on the phone 15 to 40 rows whatever the length, memory level over 400 videos, a page arriving causes no stutter). Tapping the tab you are on goes back to the top. Tested on the phone with a local stand-in for YouTube and, signed out, with the real YouTube; not with a real account.</p>
+      </description>
+      <url type="details">https://github.com/VoidedKN0X/TubeCtrl-Linux/releases/tag/v1.1.1</url>
+    </release>
     <release version="1.1.0" date="2026-12-21">
       <description>
         <p>Fetch videos with my account (Settings, YouTube connection; off unless you turn it on, only when signed in): TubeCtrl asks YouTube for videos as you, which gets around "Sign in to confirm you are not a bot" on a VPN. YouTube then sees which videos you play, as in its own app, and in rare cases restricts an account that uses an unofficial app. The robot-check message in the player offers it. Sync watch history with YouTube now works both ways: History also shows what you watched on other devices, with where you were, and removing, clearing or pausing the history asks whether to do the same on YouTube. With both switches off, YouTube is no longer told with your sign-in which video you open. Not tested with a real account (none may be used): tested on the phone against a local stand-in for YouTube with its real player code.</p>
