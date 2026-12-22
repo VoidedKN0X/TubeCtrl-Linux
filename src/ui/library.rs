@@ -129,8 +129,7 @@ pub fn account_list(win: &Window, title: &str, which: &str) {
                 return widgets::empty("view-list-symbolic", t("Nothing here"), None).upcast();
             }
             let e = cards::Endless::new(&w, None, page, false, |tok| async move { crate::yt::me::more(&tok).await });
-            e.list.set_margin_start(20);
-            e.list.set_margin_end(20);
+            e.set_inset(20);
             e.widget().upcast()
         },
     );

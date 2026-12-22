@@ -223,3 +223,6 @@ button.like-side.rated { color: var(--ctrl-accent-text); }
 /* Messages sit above the floating tab bar, and above the mini player when it shows. */
 toastoverlay.above-bar > toast { margin-bottom: 76px; }
 toastoverlay.above-mini > toast { margin-bottom: 148px; }
+
+/* The row under an endless list (cards.rs): "That's all for now", or why the next page didn't come. */
+.list-end { font-size: 10.5pt; margin: 8px 0; }

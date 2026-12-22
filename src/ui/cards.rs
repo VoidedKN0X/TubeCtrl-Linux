@@ -247,7 +247,14 @@ pub fn shorts_grid(win: &Window, shorts: &[Video]) -> gtk::FlowBox {
 fn register(v: &Video, title: &gtk::Label, pic: &gtk::Picture) {
     let p = prefs::load();
     if (p.dearrow_titles || p.dearrow_thumbnails) && crate::ext::dearrow::cached(&v.id).is_none() {
-        BRANDED.with(|b| b.borrow_mut().push((v.id.clone(), title.downgrade(), pic.downgrade())));
+        BRANDED.with(|b| {
+            let mut b = b.borrow_mut();
+            // Rows come and go as a long list scrolls: forget the cards that are gone.
+            if b.len() > 400 {
+                b.retain(|(_, l, _)| l.upgrade().is_some());
+            }
+            b.push((v.id.clone(), title.downgrade(), pic.downgrade()));
+        });
     }
 }
 
@@ -400,19 +407,73 @@ pub fn keep(i: &Item) -> bool {
 
 type MoreFn = Rc<dyn Fn(String) -> std::pin::Pin<Box<dyn Future<Output = anyhow::Result<Page>> + Send>>>;
 
-/// A list that shows `first` and fetches the next page with `more` when you scroll near its end.
+/// What one row of an endless list shows.
+pub enum Row {
+    /// A widget of the caller's (a header, a section title, a rail): shown as it is.
+    Widget(gtk::Widget),
+    Item(Item),
+    /// Shorts among other videos: one sideways shelf.
+    Shelf(Vec<Video>),
+    /// Nothing but Shorts: a grid of 9:16 tiles.
+    Grid(Vec<Video>),
+}
+
+/// What the row under the list says.
+#[derive(Clone, Copy, PartialEq)]
+enum Tail {
+    Idle,
+    Loading,
+    End,
+    Paused,
+    Error,
+}
+
+/// A few rows of the list that are built and let go together.
+struct Chunk {
+    holder: gtk::Box,
+    rows: Vec<Row>,
+    /// How many of `rows` are on screen as widgets (0: none, only the space they take).
+    built: Cell<usize>,
+    /// The caller's own widgets (headers, section titles): always there.
+    pinned: bool,
+}
+
+/// Rows built and let go together (a few screens' worth).
+const CHUNK: usize = 6;
+
+/// A list that shows `first` and fetches the next page with `more` a screen or two before its end,
+/// for as long as YouTube has more (see yt/paging.rs). Only the rows near the screen exist as
+/// widgets, whatever the list's length: the list is kept in chunks of a few rows, built a row at a
+/// time between frames as they come near, and let go (pictures included, their space kept) when
+/// they are far away, so a page that arrives costs nothing until you scroll to it. Nothing is
+/// fetched unless the list is on screen.
 pub struct Endless {
     /// Weak: the scrolled window owns this list (no cycle).
     scroller: glib::WeakRef<gtk::ScrolledWindow>,
     /// Held until the caller takes it with [Endless::widget] (then the window holds it).
     hold: RefCell<Option<gtk::ScrolledWindow>>,
-    pub list: gtk::Box,
+    column: gtk::Box,
+    chunks: RefCell<Vec<Rc<Chunk>>>,
+    /// A sweep (build what's near, let go what's far) is waiting for the main loop.
+    sweeping: Cell<bool>,
+    /// Height of the rows built so far and their number: what a chunk not yet built is taken to need.
+    heights: Cell<(i64, i64)>,
     next: RefCell<Option<String>>,
     busy: Cell<bool>,
+    tail: Cell<Tail>,
+    seen: RefCell<crate::yt::paging::Seen>,
     more: MoreFn,
     big: bool,
+    /// Space left and right of the rows (not of the caller's own widgets).
+    inset: Cell<i32>,
     win: Window,
+    tail_box: gtk::Box,
     spinner: gtk::Widget,
+    note: gtk::Label,
+    button: gtk::Button,
+    end_text: RefCell<Option<String>>,
+    /// Items in the list.
+    count: Cell<usize>,
 }
 
 impl Endless {
@@ -421,30 +482,254 @@ impl Endless {
         F: Fn(String) -> Fut + 'static,
         Fut: Future<Output = anyhow::Result<Page>> + Send + 'static,
     {
-        let list = gtk::Box::new(gtk::Orientation::Vertical, if big { 22 } else { 14 });
-        list.add_css_class("item-list");
-        let col = gtk::Box::new(gtk::Orientation::Vertical, 0);
-        if let Some(h) = header {
-            col.append(h);
-        }
-        col.append(&list);
-        let spinner = widgets::loading();
-        spinner.set_visible(false);
-        col.append(&spinner);
-        col.set_margin_bottom(widgets::BOTTOM_CLEARANCE);
-        let scroller = widgets::scroll(&col);
-        let me = Rc::new(Self { scroller: scroller.downgrade(), hold: RefCell::new(Some(scroller.clone())), list, next: RefCell::new(None), busy: Cell::new(false), more: Rc::new(move |t| Box::pin(more(t))), big, win: win.clone(), spinner });
-        me.append(first);
+        Self::with_rows(win, header.map(|h| Row::Widget(h.clone())).into_iter().collect(), first, big, more)
+    }
+
+    /// As [Endless::new], with `rows` (sections, rails, cards) above the pages.
+    pub fn with_rows<F, Fut>(win: &Window, rows: Vec<Row>, first: Page, big: bool, more: F) -> Rc<Self>
+    where
+        F: Fn(String) -> Fut + 'static,
+        Fut: Future<Output = anyhow::Result<Page>> + Send + 'static,
+    {
+        let column = gtk::Box::new(gtk::Orientation::Vertical, 0);
+        column.add_css_class("item-list");
+        let scroller = widgets::scroll(&column);
+
+        // The row under the list: a small spinner, "Try again", "Load more" or "That's all for now".
+        let tail_box = gtk::Box::new(gtk::Orientation::Vertical, 8);
+        tail_box.set_halign(gtk::Align::Center);
+        tail_box.set_margin_top(6);
+        tail_box.set_margin_start(20);
+        tail_box.set_margin_end(20);
+        tail_box.set_margin_bottom(widgets::BOTTOM_CLEARANCE);
+        let spin = adw::Spinner::new();
+        spin.set_size_request(28, 28);
+        spin.set_halign(gtk::Align::Center);
+        let spinner: gtk::Widget = spin.upcast();
+        let note = gtk::Label::builder().wrap(true).justify(gtk::Justification::Center).css_classes(["dim-label", "list-end"]).build();
+        let button = gtk::Button::builder().css_classes(["pill"]).halign(gtk::Align::Center).build();
+        tail_box.append(&spinner);
+        tail_box.append(&note);
+        tail_box.append(&button);
+        column.append(&tail_box);
+
+        let me = Rc::new(Self {
+            scroller: scroller.downgrade(),
+            hold: RefCell::new(Some(scroller.clone())),
+            column,
+            chunks: Default::default(),
+            sweeping: Cell::new(false),
+            heights: Cell::new((0, 0)),
+            next: RefCell::new(None),
+            busy: Cell::new(false),
+            tail: Cell::new(Tail::Idle),
+            seen: Default::default(),
+            more: Rc::new(move |t| Box::pin(more(t))),
+            big,
+            inset: Cell::new(0),
+            win: win.clone(),
+            tail_box,
+            spinner,
+            note,
+            button,
+            end_text: RefCell::new(None),
+            count: Cell::new(0),
+        });
+        me.add_rows(rows);
+        let fresh = me.seen.borrow_mut().fresh(first.items);
+        me.append(fresh);
+        let next = first.continuation.filter(|t| me.seen.borrow_mut().tokens.insert(t.clone()));
+        me.set_tail(if next.is_some() { Tail::Idle } else { Tail::End }, None);
+        me.next.replace(next);
         let weak = Rc::downgrade(&me);
-        scroller.vadjustment().connect_value_changed(move |a| {
-            if a.value() + a.page_size() > a.upper() - 1200.0 {
-                if let Some(m) = weak.upgrade() {
-                    m.load_more();
-                }
+        me.button.connect_clicked(move |_| {
+            if let Some(m) = weak.upgrade() {
+                m.load_more(true);
             }
+        });
+        // The next page comes two screens before the end, so scrolling never reaches a wall; also when
+        // the list comes (back) on screen short of that, and after a page that didn't fill it.
+        let weak = Rc::downgrade(&me);
+        let near = move || {
+            if let Some(m) = weak.upgrade() {
+                m.sweep_soon();
+                m.check_near();
+            }
+        };
+        let a = scroller.vadjustment();
+        let n = near.clone();
+        a.connect_value_changed(move |_| n());
+        let weak = Rc::downgrade(&me);
+        a.connect_page_size_notify(move |_| {
+            if let Some(m) = weak.upgrade() {
+                m.sweep_soon();
+            }
+        });
+        let n = near.clone();
+        scroller.connect_map(move |_| {
+            let n = n.clone();
+            glib::idle_add_local_once(move || n());
         });
         unsafe { scroller.set_data("tubectrl-endless", me.clone()) };
         me
+    }
+
+    /// One row as a widget.
+    fn build_row(&self, row: &Row) -> gtk::Widget {
+        let gap = if self.big { 22 } else { 14 };
+        let ins = self.inset.get();
+        match row {
+            Row::Widget(x) => x.clone(),
+            Row::Item(i) => {
+                let x = item(&self.win, i, self.big, &Ctx::Plain);
+                x.set_margin_bottom(gap);
+                x.set_margin_start(ins);
+                x.set_margin_end(ins);
+                x
+            }
+            Row::Shelf(v) => {
+                let x = shorts_shelf(&self.win, v);
+                x.set_margin_bottom(gap);
+                x
+            }
+            Row::Grid(v) => {
+                let g = shorts_grid(&self.win, v);
+                let m = if self.big { 12 } else { ins };
+                g.set_margin_start(m);
+                g.set_margin_end(m);
+                g.set_margin_bottom(gap);
+                g.upcast()
+            }
+        }
+    }
+
+    /// Adds rows above the row at the list's end: the caller's own widgets as they are, the rest in
+    /// chunks that are built when they come near the screen.
+    fn add_rows(self: &Rc<Self>, rows: Vec<Row>) {
+        let mut pending: Vec<Row> = vec![];
+        let mut chunks = self.chunks.borrow_mut();
+        let mut after: Option<gtk::Widget> = chunks.last().map(|c| c.holder.clone().upcast());
+        let mut flush = |rows: Vec<Row>, pinned: bool, after: &mut Option<gtk::Widget>| {
+            if rows.is_empty() {
+                return;
+            }
+            let holder = gtk::Box::new(gtk::Orientation::Vertical, 0);
+            let c = Rc::new(Chunk { holder: holder.clone(), rows, built: Cell::new(0), pinned });
+            if pinned {
+                for r in &c.rows {
+                    holder.append(&self.build_row(r));
+                }
+                c.built.set(c.rows.len());
+            } else {
+                holder.set_size_request(-1, self.estimate(c.rows.len()));
+            }
+            self.column.insert_child_after(&holder, after.as_ref());
+            *after = Some(holder.upcast());
+            chunks.push(c);
+        };
+        for r in rows {
+            if matches!(r, Row::Widget(_)) {
+                flush(std::mem::take(&mut pending), false, &mut after);
+                flush(vec![r], true, &mut after);
+            } else {
+                pending.push(r);
+                if pending.len() == CHUNK {
+                    flush(std::mem::take(&mut pending), false, &mut after);
+                }
+            }
+        }
+        flush(pending, false, &mut after);
+        drop(chunks);
+        self.sweep_soon();
+    }
+
+    /// The height `rows` rows are taken to need before they were ever built.
+    fn estimate(&self, rows: usize) -> i32 {
+        let (sum, n) = self.heights.get();
+        let one = if n > 0 { sum / n } else if self.big { 330 } else { 104 };
+        (one * rows as i64) as i32
+    }
+
+    fn sweep_soon(self: &Rc<Self>) {
+        if self.sweeping.replace(true) {
+            return;
+        }
+        let me = self.clone();
+        glib::idle_add_local_once(move || {
+            me.sweeping.set(false);
+            me.sweep();
+        });
+    }
+
+    /// Builds the chunks near the screen (the ones on it at once, the others a row at a time) and
+    /// lets go the ones far from it, keeping the room they took.
+    fn sweep(self: &Rc<Self>) {
+        let Some(s) = self.scroller.upgrade() else { return };
+        if !s.is_mapped() {
+            return;
+        }
+        let a = s.vadjustment();
+        let page = a.page_size().max(200.0);
+        let (top, bottom) = (a.value(), a.value() + page);
+        let chunks = self.chunks.borrow().clone();
+        let mut y = 0.0;
+        let mut more = false;
+        let mut budget = 1;
+        for c in &chunks {
+            let h = if c.holder.height() > 0 { c.holder.height() as f64 } else { c.holder.height_request().max(0) as f64 };
+            if let Some(b) = c.holder.compute_bounds(&self.column).filter(|_| c.holder.height() > 0) {
+                y = b.y() as f64;
+            }
+            let (from, to) = (y, y + h);
+            y = to;
+            if c.pinned {
+                continue;
+            }
+            let n = c.rows.len();
+            let on_screen = from < bottom && to > top;
+            let near = from < bottom + 2.0 * page && to > top - 1.5 * page;
+            let far = from > bottom + 4.0 * page || to < top - 3.5 * page;
+            if c.built.get() < n && near {
+                // On screen: all of it now (a jump landed here). Coming up: a row a turn, between frames.
+                let upto = if on_screen { n } else { (c.built.get() + budget).min(n) };
+                budget -= (upto - c.built.get()).min(budget);
+                #[cfg(feature = "testhooks")]
+                let began = std::time::Instant::now();
+                for r in &c.rows[c.built.get()..upto] {
+                    c.holder.append(&self.build_row(r));
+                }
+                #[cfg(feature = "testhooks")]
+                crate::ui::frametest::note(if on_screen { "rows-now" } else { "row" }, began.elapsed().as_secs_f64() * 1000.0);
+                c.built.set(upto);
+                if upto == n {
+                    c.holder.set_size_request(-1, -1);
+                    // Its real height, for the next estimate, once it is laid out.
+                    let (me, c2) = (self.clone(), c.clone());
+                    glib::idle_add_local_once(move || {
+                        if c2.built.get() == c2.rows.len() && c2.holder.height() > 0 {
+                            let (sum, k) = me.heights.get();
+                            me.heights.set((sum + c2.holder.height() as i64, k + c2.rows.len() as i64));
+                        }
+                    });
+                } else {
+                    more = true;
+                }
+            } else if c.built.get() == n && far && c.holder.height() > 0 {
+                c.holder.set_size_request(-1, c.holder.height());
+                while let Some(w) = c.holder.first_child() {
+                    c.holder.remove(&w);
+                }
+                c.built.set(0);
+            }
+        }
+        if more {
+            self.sweep_soon();
+        }
+    }
+
+    /// Rows that exist as widgets right now (test runs).
+    fn live(&self) -> usize {
+        self.chunks.borrow().iter().map(|c| c.built.get()).sum()
     }
 
     /// The scrolled list to put on screen.
@@ -455,54 +740,120 @@ impl Endless {
         self.scroller.upgrade().expect("list on screen")
     }
 
-    pub fn append(&self, page: Page) {
-        let videos: Vec<Video> = page.items.iter().filter_map(|i| if let Item::Video(v) = i { Some(v.clone()) } else { None }).collect();
-        let items: Vec<&Item> = page.items.iter().filter(|i| keep(i)).collect();
+    /// Space left and right of the rows (rows of search results, playlists, channels).
+    pub fn set_inset(&self, px: i32) {
+        self.inset.set(px);
+    }
+
+    /// What the row under the list says when the list really ends (instead of "That's all for now").
+    pub fn set_end_text(&self, text: &str) {
+        self.end_text.replace(Some(text.to_string()));
+        self.set_tail(self.tail.get(), None);
+    }
+
+    /// Whether the list is on screen: mapped, in a window that isn't hidden or covered.
+    fn active(&self) -> bool {
+        self.scroller.upgrade().is_some_and(|s| s.is_mapped()) && !self.win.widget().is_suspended()
+    }
+
+    fn check_near(self: &Rc<Self>) {
+        let Some(s) = self.scroller.upgrade() else { return };
+        let a = s.vadjustment();
+        if a.value() + a.page_size() > a.upper() - 2.0 * a.page_size().max(400.0) {
+            self.load_more(false);
+        }
+    }
+
+    fn set_tail(&self, tail: Tail, error: Option<&str>) {
+        self.tail.set(tail);
+        self.tail_box.set_margin_top(if tail == Tail::Idle { 0 } else { 6 });
+        self.spinner.set_visible(tail == Tail::Loading);
+        self.button.set_visible(matches!(tail, Tail::Paused | Tail::Error));
+        self.button.set_label(if tail == Tail::Error { t("Retry") } else { t("Load more") });
+        let text = match tail {
+            Tail::Error => error.map(str::to_string),
+            Tail::End if self.count.get() > 0 || self.end_text.borrow().is_some() => Some(self.end_text.borrow().clone().unwrap_or_else(|| t("That's all for now").to_string())),
+            _ => None,
+        };
+        self.note.set_visible(text.is_some());
+        self.note.set_label(text.as_deref().unwrap_or(""));
+        // Test runs (TUBECTRL_TEST_TAIL=1): "Try again" and "Load more" are pressed after a moment.
+        #[cfg(feature = "testhooks")]
+        if matches!(tail, Tail::Paused | Tail::Error) && crate::hook!("TUBECTRL_TEST_TAIL").is_ok() {
+            eprintln!("TEST list: the end row shows {:?} ({})", self.button.label().unwrap_or_default(), self.note.label());
+            let b = self.button.clone();
+            glib::timeout_add_local_once(std::time::Duration::from_millis(800), move || b.emit_clicked());
+        }
+    }
+
+    /// Adds items (new to the list) above the row at its end.
+    fn append(self: &Rc<Self>, items: Vec<Item>) {
+        let videos: Vec<Video> = items.iter().filter_map(|i| if let Item::Video(v) = i { Some(v.clone()) } else { None }).collect();
+        let items: Vec<Item> = items.into_iter().filter(keep).collect();
         let shorts: Vec<Video> = items.iter().filter_map(|i| if let Item::Video(v) = i { v.short.then(|| v.clone()) } else { None }).collect();
+        let mut rows: Vec<Row> = vec![];
+        self.count.set(self.count.get() + items.len());
         if !shorts.is_empty() && shorts.len() == items.len() {
-            // All Shorts (a channel's Shorts tab): a grid of 9:16 tiles.
-            let g = shorts_grid(&self.win, &shorts);
-            if self.big {
-                g.set_margin_start(12);
-                g.set_margin_end(12);
+            // All Shorts (a channel's Shorts tab): a grid of 9:16 tiles, a few lines a row.
+            for part in shorts.chunks(6) {
+                rows.push(Row::Grid(part.to_vec()));
             }
-            self.list.append(&g);
         } else {
             let mut shelf_done = false;
             for i in items {
-                match i {
+                match &i {
                     // Shorts among other videos: one shelf where the first of them was.
                     Item::Video(v) if v.short && self.big => {
                         if !shelf_done {
                             shelf_done = true;
-                            self.list.append(&shorts_shelf(&self.win, &shorts));
+                            rows.push(Row::Shelf(shorts.clone()));
                         }
                     }
-                    _ => self.list.append(&item(&self.win, i, self.big, &Ctx::Plain)),
+                    _ => rows.push(Row::Item(i)),
                 }
             }
         }
+        self.add_rows(rows);
         dearrow(&videos);
-        self.next.replace(page.continuation);
     }
 
-    fn load_more(self: &Rc<Self>) {
-        if self.busy.get() {
+    /// The next page. `asked`: "Load more" or "Try again" was tapped (else only near the list's end).
+    fn load_more(self: &Rc<Self>, asked: bool) {
+        if self.busy.get() || !self.active() {
             return;
+        }
+        match self.tail.get() {
+            Tail::Idle => {}
+            Tail::Paused | Tail::Error if asked => {}
+            _ => return,
         }
         let Some(token) = self.next.borrow_mut().take() else { return };
         self.busy.set(true);
-        self.spinner.set_visible(true);
-        let fut = (self.more)(token);
+        self.set_tail(Tail::Loading, None);
         let me = self.clone();
         crate::rt::spawn_local(async move {
-            let r = crate::rt::run(fut).await;
+            use crate::yt::paging::{self, Status};
+            let mut seen = me.seen.take();
+            let fetch = me.more.clone();
+            let m2 = me.clone();
+            let r = paging::more(token, &mut seen, keep, move || m2.active(), move |t| crate::rt::run(fetch(t))).await;
+            me.seen.replace(seen);
             me.busy.set(false);
-            me.spinner.set_visible(false);
-            match r {
-                Ok(p) => me.append(p),
-                Err(e) => me.win.toast(&crate::ui::util::humanize(&e)),
+            let n = r.items.len();
+            me.append(r.items);
+            me.next.replace(r.next);
+            match r.status {
+                Status::More => me.set_tail(Tail::Idle, None),
+                Status::End => me.set_tail(Tail::End, None),
+                Status::Paused => me.set_tail(Tail::Paused, None),
+                Status::Error(e) => me.set_tail(Tail::Error, Some(&crate::ui::util::humanize(&e))),
             }
+            if crate::test_mode() {
+                eprintln!("TEST list: +{n} items, {} in all, {} rows built, tail={}", me.count.get(), me.live(), match me.tail.get() { Tail::Idle => "more", Tail::End => "end", Tail::Paused => "paused", Tail::Error => "error", Tail::Loading => "loading" });
+            }
+            // A page that didn't fill the screen: the next one, once this one is laid out.
+            let m3 = me.clone();
+            glib::idle_add_local_once(move || m3.check_near());
         });
     }
 }

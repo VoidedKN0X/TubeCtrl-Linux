@@ -11,7 +11,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::data::library;
 use crate::i18n::{f, p, t};
-use crate::ui::cards::{self, Ctx};
+use crate::ui::cards;
 use crate::ui::window::Window;
 use crate::ui::{images, widgets};
 use crate::yt::models::Video;
@@ -150,15 +150,16 @@ pub fn tab(win: &Window) -> gtk::Widget {
                     "shorts" => v.short,
                     _ => !v.short || crate::data::prefs::load().show_shorts_in_feeds,
                 })
-                .take(150)
                 .cloned()
                 .collect();
             if list.is_empty() {
                 return widgets::empty("tube-subscriptions-symbolic", t("No videos"), Some(t("Nothing new from your channels."))).upcast();
             }
-            let l = cards::video_list(&w, &list, true, |_| Ctx::Plain);
-            l.set_margin_bottom(widgets::BOTTOM_CLEARANCE);
-            widgets::scroll(&l).upcast()
+            // Everything the channels' feeds gave (only what is on screen is built), and where it ends, why.
+            let page = crate::yt::models::Page { items: list.into_iter().map(crate::yt::models::Item::Video).collect(), continuation: None };
+            let e = cards::Endless::new(&w, None, page, true, |_| async { Ok(crate::yt::models::Page::default()) });
+            e.set_end_text(t("That's all: YouTube's channel feeds list only each channel's newest videos. Open a channel for its older ones."));
+            e.widget().upcast()
         })
     };
     let set_content = {

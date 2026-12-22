@@ -66,6 +66,9 @@ hash-prefix lookup).
 - Home: continue watching, your recommendations (signed in), new from your subscriptions, "Because
   you watched …" (related videos of the last one you watched) and Explore (YouTube's Music, Gaming,
   News and Live topic channels, in your region), with topic chips.
+  Under them the page goes on as you scroll: signed in with YouTube's own Home feed for as long as
+  it has more; signed out with more like what you watched, more from your subscriptions and more of
+  Explore, and it says where those end. Tapping the tab you're on goes back to the top.
 - Search with suggestions, your recent searches, and YouTube's filters (type, upload date, length,
   live/HD/4K/subtitles/Creative Commons, sort order); a pasted link opens directly.
 - Channels: banner, picture, handle, subscribers, about, Subscribe, and the Videos, Shorts, Live and

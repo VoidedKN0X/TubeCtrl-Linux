@@ -11,10 +11,12 @@ use adw::prelude::*;
 
 use crate::data::{library, prefs};
 use crate::i18n::{f, t};
-use crate::ui::cards::{self, Ctx};
+use crate::ui::cards;
 use crate::ui::widgets;
 use crate::ui::window::Window;
 use crate::yt::models::{Item, Shelf, Video};
+use crate::yt::paging::{HomeFetch, HomeMore};
+use crate::ui::cards::Row;
 
 /// YouTube's topic channels: key, name, channel ID.
 pub const TOPICS: [(&str, &str, &str); 5] = [
@@ -46,16 +48,49 @@ struct HomeData {
     explore: Vec<(String, Vec<Shelf>)>,
     /// Why nothing came (no connection), said on the page.
     error: Option<anyhow::Error>,
+    /// YouTube's token for more of the account's Home feed.
+    rec_token: Option<String>,
+    /// The related videos of the last one you watched (all of the first answer) and the token for more.
+    related: Vec<Video>,
+    related_token: Option<String>,
+    /// The last videos you watched, newest first ("more like what you watched" goes through them).
+    recent: Vec<String>,
 }
 
-async fn load_all(sub_ids: Vec<String>, last: Option<Video>, explore: bool, related: bool) -> anyhow::Result<HomeData> {
+/// How many of each section show before the endless part.
+const REC_FIRST: usize = 24;
+const SUBS_FIRST: usize = 6;
+const BECAUSE_FIRST: usize = 8;
+const EXPLORE_FIRST: usize = 4;
+/// "More like what you watched" goes through this many of your last videos.
+const RECENT_FOR_MORE: usize = 5;
+
+/// YouTube, as the endless part of Home asks it.
+struct Live;
+
+impl HomeFetch for Live {
+    async fn related(&self, id: String) -> anyhow::Result<(Vec<Video>, Option<String>)> {
+        let w = crate::yt::watch::info(&id).await?;
+        Ok((w.related, w.related_more))
+    }
+    async fn more_related(&self, token: String) -> anyhow::Result<crate::yt::models::Page> {
+        crate::yt::watch::more_related(&token).await
+    }
+    async fn account(&self, token: String) -> anyhow::Result<crate::yt::models::Page> {
+        crate::yt::me::more(&token).await
+    }
+}
+
+async fn load_all(sub_ids: Vec<String>, recent: Vec<Video>, explore: bool, related: bool) -> anyhow::Result<HomeData> {
     let mut d = HomeData::default();
     let signed = crate::data::account::signed_in();
+    let last = recent.first().cloned();
+    d.recent = if related { recent.iter().map(|v| v.id.clone()).collect() } else { vec![] };
     let rec_fut = async {
         if signed {
-            crate::yt::me::home().await.map(|p| p.videos()).unwrap_or_default()
+            crate::yt::me::home().await.map(|p| (p.videos(), p.continuation)).unwrap_or_default()
         } else {
-            vec![]
+            (vec![], None)
         }
     };
     let subs_fut = async {
@@ -67,7 +102,7 @@ async fn load_all(sub_ids: Vec<String>, last: Option<Video>, explore: bool, rela
     };
     let because_fut = async {
         match last.filter(|_| related) {
-            Some(v) => crate::yt::watch::info(&v.id).await.map(|w| Some((v.title.clone(), w.related.into_iter().filter(|r| !r.short).take(8).collect::<Vec<_>>()))),
+            Some(v) => crate::yt::watch::info(&v.id).await.map(|w| Some((v.title.clone(), w.related.into_iter().filter(|r| !r.short).collect::<Vec<_>>(), w.related_more))),
             None => Ok(None),
         }
     };
@@ -79,18 +114,22 @@ async fn load_all(sub_ids: Vec<String>, last: Option<Video>, explore: bool, rela
         futures_util::future::join_all(futs).await
     };
     let (rec, subs, because, ex) = tokio::join!(rec_fut, subs_fut, because_fut, explore_fut);
-    d.recommended = rec;
+    (d.recommended, d.rec_token) = rec;
     let mut error = None;
     d.subs = subs.unwrap_or_else(|e| {
         error = Some(e);
         vec![]
     });
-    d.because = because
-        .unwrap_or_else(|e| {
-            error = Some(e);
-            None
-        })
-        .filter(|(_, v)| !v.is_empty());
+    if let Some((title, videos, token)) = because.unwrap_or_else(|e| {
+        error = Some(e);
+        None
+    }) {
+        if !videos.is_empty() {
+            d.because = Some((title, videos.iter().take(BECAUSE_FIRST).cloned().collect()));
+            d.related = videos;
+            d.related_token = token;
+        }
+    }
     for (k, shelves) in ex {
         match shelves {
             Ok(s) if !s.is_empty() => d.explore.push((k, s)),
@@ -131,61 +170,100 @@ fn rail(win: &Window, videos: &[Video]) -> gtk::ScrolledWindow {
     crate::ui::widgets::hrail(&b)
 }
 
-fn cards_box(win: &Window, videos: &[Video]) -> gtk::Box {
-    // Edge to edge, like YouTube's feed (the cards keep their text off the edges themselves).
-    cards::video_list(win, videos, true, |_| Ctx::Plain)
+/// Feed cards as rows of the list (edge to edge, like YouTube's feed).
+fn cards(rows: &mut Vec<Row>, shown: &mut std::collections::HashSet<String>, videos: &[Video]) {
+    for v in videos {
+        shown.insert(v.id.clone());
+        rows.push(Row::Item(Item::Video(v.clone())));
+    }
+    cards::dearrow(videos);
 }
 
+fn section_row(rows: &mut Vec<Row>, title: &str) {
+    rows.push(Row::Widget(section(title).upcast()));
+}
+
+fn kept(items: &[Item]) -> Vec<Video> {
+    items.iter().filter(|i| cards::keep(i)).filter_map(|i| if let Item::Video(v) = i { Some(v.clone()) } else { None }).collect()
+}
+
+/// The page: its sections, then the endless part. Signed in that is YouTube's Home feed, for as long
+/// as YouTube has more; signed out, more like what you watched, the rest of your subscriptions' new
+/// videos and the rest of Explore, and where those end the page says so.
 fn show(win: &Window, d: &HomeData, chip: &str, retry: &Retry) -> gtk::Widget {
-    let col = gtk::Box::new(gtk::Orientation::Vertical, 0);
+    let mut rows: Vec<Row> = vec![];
+    let mut shown = std::collections::HashSet::new();
     let mut any = false;
+    let mut first = crate::yt::models::Page::default();
+    let mut source = HomeMore::default();
+    let mut account_feed = false;
     if chip == "all" {
         let cont: Vec<Video> = library::with(|l| l.history.iter().filter(|h| library::progress(&h.video.id).is_some_and(|p| p > 0.03 && p < 0.95)).take(10).map(|h| h.video.clone()).collect());
         if !cont.is_empty() {
-            col.append(&section(t("Continue watching")));
-            col.append(&rail(win, &cont));
+            section_row(&mut rows, t("Continue watching"));
+            rows.push(Row::Widget(rail(win, &cont).upcast()));
             any = true;
         }
-        let rec: Vec<Video> = d.recommended.iter().filter(|v| cards::keep(&Item::Video((*v).clone()))).take(24).cloned().collect();
+        let rec_all: Vec<Video> = d.recommended.iter().filter(|v| cards::keep(&Item::Video((*v).clone()))).cloned().collect();
+        let rec = &rec_all[..rec_all.len().min(REC_FIRST)];
         if !rec.is_empty() {
-            col.append(&section(t("Recommended for you")));
-            col.append(&cards_box(win, &rec));
+            section_row(&mut rows, t("Recommended for you"));
+            cards(&mut rows, &mut shown, rec);
             any = true;
         }
-        let subs: Vec<Video> = d.subs.iter().filter(|v| !v.short).take(6).cloned().collect();
+        let subs_all: Vec<Video> = d.subs.iter().filter(|v| !v.short).cloned().collect();
+        let subs = &subs_all[..subs_all.len().min(SUBS_FIRST)];
         if !subs.is_empty() {
-            col.append(&section(t("New from your subscriptions")));
-            col.append(&cards_box(win, &subs));
+            section_row(&mut rows, t("New from your subscriptions"));
+            cards(&mut rows, &mut shown, subs);
             any = true;
         }
         if let Some((title, videos)) = &d.because {
-            col.append(&section(&f("Because you watched {a0}", &[("a0", title)])));
-            col.append(&cards_box(win, videos));
+            section_row(&mut rows, &f("Because you watched {a0}", &[("a0", title)]));
+            cards(&mut rows, &mut shown, videos);
             any = true;
         }
         // Explore: the first shelf of each topic, a few videos each.
         for (key, shelves) in &d.explore {
             let name = TOPICS.iter().find(|t| t.0 == key).map(|t| t.1).unwrap_or("");
             if let Some(s) = shelves.first() {
-                let vids: Vec<Video> = s.items.iter().filter(|i| cards::keep(i)).filter_map(|i| if let Item::Video(v) = i { Some(v.clone()) } else { None }).take(4).collect();
+                let vids: Vec<Video> = kept(&s.items).into_iter().take(EXPLORE_FIRST).collect();
                 if !vids.is_empty() {
                     let title = if s.title.is_empty() { t(name).to_string() } else { format!("{} · {}", t(name), s.title) };
-                    col.append(&section(&title));
-                    col.append(&cards_box(win, &vids));
+                    section_row(&mut rows, &title);
+                    cards(&mut rows, &mut shown, &vids);
                     any = true;
                 }
             }
         }
+        // The endless part: what the sections didn't show, then page after page.
+        account_feed = !rec_all.is_empty();
+        let shelves: Vec<Vec<Video>> = d.explore.iter().flat_map(|(_, s)| s.iter().map(|s| kept(&s.items))).collect();
+        let mut explore = vec![];
+        let mut seen = std::collections::HashSet::new();
+        // Explore's other videos, a few of each shelf in turn.
+        for n in (0..shelves.iter().map(Vec::len).max().unwrap_or(0)).step_by(4) {
+            for s in &shelves {
+                explore.extend(s.iter().skip(n).take(4).filter(|v| seen.insert(v.id.clone())).cloned());
+            }
+        }
+        let rest: &[Video] = if account_feed { &rec_all[rec.len()..] } else { &d.related[d.related.len().min(BECAUSE_FIRST)..] };
+        first.items = rest.iter().filter(|v| !shown.contains(&v.id)).cloned().map(Item::Video).collect();
+        source = HomeMore { shown, recent: d.recent.clone(), first_related_token: d.related_token.clone(), subs: subs_all[subs.len()..].to_vec(), explore };
+        first.continuation = source.start(if account_feed { d.rec_token.as_deref() } else { None });
+        if !first.items.is_empty() || first.continuation.is_some() {
+            section_row(&mut rows, if account_feed { t("More recommendations") } else { t("More to watch") });
+        }
     } else if let Some((_, shelves)) = d.explore.iter().find(|(k, _)| k == chip) {
         for s in shelves {
-            let vids: Vec<Video> = s.items.iter().filter(|i| cards::keep(i)).filter_map(|i| if let Item::Video(v) = i { Some(v.clone()) } else { None }).collect();
+            let vids = kept(&s.items);
             if vids.is_empty() {
                 continue;
             }
             if !s.title.is_empty() {
-                col.append(&section(&s.title));
+                section_row(&mut rows, &s.title);
             }
-            col.append(&cards_box(win, &vids));
+            cards(&mut rows, &mut shown, &vids);
             any = true;
         }
     }
@@ -201,14 +279,21 @@ fn show(win: &Window, d: &HomeData, chip: &str, retry: &Retry) -> gtk::Widget {
             return v.upcast();
         }
         v.add_css_class("compact");
-        col.append(&v);
+        rows.push(Row::Widget(v.upcast()));
     }
-    if !any {
+    if !any && first.items.is_empty() && first.continuation.is_none() {
         let w = win.clone();
         return widgets::empty_with_button("go-home-symbolic", t("Nothing here yet"), Some(t("Subscribe to channels, or search for something to watch. Explore can be switched on in Settings.")), t("Search"), move || crate::ui::search::open(&w, None)).upcast();
     }
-    col.set_margin_bottom(widgets::BOTTOM_CLEARANCE);
-    widgets::scroll(&col).upcast()
+    let source = std::sync::Arc::new(source);
+    let list = cards::Endless::with_rows(win, rows, first, true, move |tok| {
+        let source = source.clone();
+        async move { source.page(&tok, &Live).await }
+    });
+    if chip == "all" && !account_feed {
+        list.set_end_text(t("That's all for now. Signed out, YouTube has no Home feed of its own: these were videos like the ones you watched, the newest from your subscriptions and Explore. Refresh for new ones, or search."));
+    }
+    list.widget().upcast()
 }
 
 pub fn tab(win: &Window) -> gtk::Widget {
@@ -234,7 +319,7 @@ pub fn tab(win: &Window) -> gtk::Widget {
         Rc::new(move || {
             let p = prefs::load();
             let subs: Vec<String> = library::with(|l| l.subscriptions.iter().map(|s| s.id.clone()).collect());
-            let last = library::with(|l| l.history.iter().find(|h| !h.video.short).map(|h| h.video.clone()));
+            let last: Vec<Video> = library::with(|l| l.history.iter().filter(|h| !h.video.short).take(RECENT_FOR_MORE).map(|h| h.video.clone()).collect());
             let (w2, chip2, cache2, retry2) = (w.clone(), chip.clone(), cache.clone(), retry.clone());
             let l = widgets::Loader::new(
                 move || load_all(subs.clone(), last.clone(), p.home_explore, p.home_related),

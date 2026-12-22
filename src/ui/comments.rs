@@ -83,11 +83,16 @@ impl List {
         self.busy.set(true);
         let me = self.clone();
         crate::rt::spawn_local(async move {
+            let again = tok.clone();
             let r = crate::rt::run(async move { crate::yt::comments::page(&tok).await }).await;
             me.busy.set(false);
             match r {
                 Ok(p) => me.append(p),
-                Err(e) => me.win.toast(&crate::ui::util::humanize(&e)),
+                Err(e) => {
+                    // Keep the place: scrolling on tries this page again instead of ending the list.
+                    me.next.replace(Some(again));
+                    me.win.toast(&crate::ui::util::humanize(&e));
+                }
             }
         });
     }

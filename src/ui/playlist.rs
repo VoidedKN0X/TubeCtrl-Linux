@@ -50,8 +50,7 @@ fn show(win: &Window, p: PlaylistPage) -> gtk::Widget {
     head.append(&actions);
     let w = win.clone();
     let e = Endless::new(win, Some(head.upcast_ref()), p.first, false, move |tok| async move { crate::yt::channel::more(&tok, None).await });
-    e.list.set_margin_start(20);
-    e.list.set_margin_end(20);
+    e.set_inset(20);
     let _ = w;
     e.widget().upcast()
 }

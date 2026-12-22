@@ -140,8 +140,7 @@ pub fn open(win: &Window, query: Option<&str>) {
                             return;
                         }
                         let e = Endless::new(&w2, header.as_ref(), page, false, |tok| async move { crate::yt::search::more(&tok).await });
-                        e.list.set_margin_start(20);
-                        e.list.set_margin_end(20);
+                        e.set_inset(20);
                         set2(e.widget().upcast_ref());
                         results2.replace(Some(e));
                     }

@@ -20,7 +20,8 @@ sponsorblock, signin, signin-browser-cookies, signin-browser, signin-code, …),
 (prints widgets that stick out past the window's edge), `TUBECTRL_TEST_SCROLL=<s>` (scrolls the
 watch page to the end, prints how far and which gestures could take a swipe), `TUBECTRL_TEST_DESC=<s>`
 (description sheet), `TUBECTRL_TEST_FRAMES=<s>` (scrolls the tab's list for 4 s and prints frame
-times), `TUBECTRL_TEST_WEBLINKS=on|off`, `TUBECTRL_TEST_PROFILES=1` (lists the browsers and cookie
+times), `TUBECTRL_TEST_FLING=<s>:<secs>[:<px/s>]` (scrolls the tab's list down for that long while an endless
+list loads under it, prints frame times and `TEST list` lines per page, then goes back to the top), `TUBECTRL_TEST_TAIL=1` (presses a list's "Try again"/"Load more" row by itself), `TUBECTRL_TEST_WEBLINKS=on|off`, `TUBECTRL_TEST_PROFILES=1` (lists the browsers and cookie
 stores sign-in would read, without reading them), `TUBECTRL_BROWSER_DIRS`, `TUBECTRL_TEST_NO_BROWSER=1`; `CTRL_BLUR=0` (no blur), `CTRL_BLUR_RADIUS`.
 
 Blur (blurbar.rs, shared by every Ctrl app) in test builds: `TUBECTRL_TEST_FRAMES=<s>[,<s>]` scrolls the biggest list under the floating bar and prints frame times; `CTRL_BLUR=0` (no blur), `CTRL_BLUR_RADIUS=<dp>`, `CTRL_BLUR_DOWNSCALE=<n>`.

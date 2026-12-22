@@ -87,7 +87,9 @@ pub async fn texture(url: String) -> Option<gdk::Texture> {
         MISSING.with(|m| m.borrow_mut().insert(url.clone()));
         return None;
     }
-    let tex = gdk::Texture::from_bytes(&glib::Bytes::from_owned(bytes)).ok()?;
+    // Decoded beside the main loop (a JPEG takes 10 to 30 ms on a phone: a dropped frame or three
+    // for every picture that scrolls in, when done here).
+    let tex = rt::rt().spawn_blocking(move || gdk::Texture::from_bytes(&glib::Bytes::from_owned(bytes)).ok()).await.ok()??;
     remember(&url, &tex);
     Some(tex)
 }

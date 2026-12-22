@@ -1020,8 +1020,47 @@ fn fill_details(ui: &Rc<Ui>, p: &Rc<Player>) {
             l.set_margin_start(20);
             l.set_margin_end(20);
             body.append(&l);
+            // More of them for as long as YouTube has more: "Show more" (and "Retry" when it failed).
+            if let Some(token) = w.related_more.clone() {
+                related_more(&win, &body, &l, token, rel.iter().map(|v| v.id.clone()).collect());
+            }
         }
     }
+}
+
+/// "Show more" under the related videos: the next page each time, until YouTube gives no token.
+fn related_more(win: &Window, body: &gtk::Box, list: &gtk::Box, token: String, ids: std::collections::HashSet<String>) {
+    let b = gtk::Button::builder().label(t("Show more")).css_classes(["pill"]).halign(gtk::Align::Center).margin_top(14).build();
+    let seen = Rc::new(RefCell::new(crate::yt::paging::Seen { ids, tokens: Default::default() }));
+    let next = Rc::new(RefCell::new(Some(token)));
+    let (win, list) = (win.clone(), list.clone());
+    b.connect_clicked(move |b| {
+        let Some(token) = next.borrow_mut().take() else { return };
+        b.set_sensitive(false);
+        let (b, win, list, seen, next) = (b.clone(), win.clone(), list.clone(), seen.clone(), next.clone());
+        crate::rt::spawn_local(async move {
+            use crate::yt::paging::{self, Status};
+            let mut s = seen.take();
+            let r = paging::more(token, &mut s, cards::keep, || true, |t| crate::rt::run(async move { crate::yt::watch::more_related(&t).await })).await;
+            seen.replace(s);
+            let videos: Vec<_> = r.items.iter().filter(|i| cards::keep(i)).filter_map(|i| if let crate::yt::models::Item::Video(v) = i { (!v.short).then(|| v.clone()) } else { None }).collect();
+            for v in &videos {
+                list.append(&cards::video_row(&win, v, &Ctx::Plain));
+            }
+            cards::dearrow(&videos);
+            next.replace(r.next);
+            b.set_sensitive(true);
+            match r.status {
+                Status::End => b.set_visible(false),
+                Status::Error(e) => {
+                    b.set_label(t("Retry"));
+                    win.toast(&crate::ui::util::humanize(&e));
+                }
+                _ => b.set_label(t("Show more")),
+            }
+        });
+    });
+    body.append(&b);
 }
 
 /// The description sheet (YouTube's "...more"): title, views and date, the whole description with

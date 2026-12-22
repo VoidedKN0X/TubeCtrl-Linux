@@ -49,6 +49,11 @@ fn tab_bar(stack: &adw::ViewStack, tabs: &[(&'static str, &'static str, &'static
         b.connect_clicked(move |_| {
             if st.visible_child_name().as_deref() != Some(n) {
                 crate::ui::widgets::haptic("button-pressed");
+            } else if n != "shorts" {
+                // The tab you're on: back to the top of its page (Shorts is a player: nothing to do).
+                if let Some(page) = st.visible_child() {
+                    to_top(&page);
+                }
             }
             st.set_visible_child_name(n);
         });
@@ -149,6 +154,10 @@ pub fn page(win: &Window) -> adw::NavigationPage {
         // frame (as a fling does), and prints the frame times (with or without blur: CTRL_BLUR=0).
         #[cfg(feature = "testhooks")]
         crate::ui::frametest::schedule(&stack, "TUBECTRL_TEST_FRAMES");
+        // TUBECTRL_TEST_FLING=10:60:3000 scrolls the list on screen down for 60 s at 3000 px/s from 10 s on
+        // (an endless feed keeps loading under it), prints frame times, then goes back to the top.
+        #[cfg(feature = "testhooks")]
+        crate::ui::frametest::schedule_fling(win.widget(), "TUBECTRL_TEST_FLING");
         // TUBECTRL_TEST_TAB_LATER=20:home switches to that tab after 20 s (leaving Shorts pauses them);
         // TUBECTRL_TEST_PAUSE=15,25 pauses (or plays) the player after 15 s and 25 s (the screen-on
         // inhibit follows).
@@ -213,6 +222,40 @@ fn track_tab_list(bar: &crate::ui::blurbar::BlurBar, stack: &adw::ViewStack) {
         let key = name.bytes().fold(0u64, |h, b| h.wrapping_mul(31).wrapping_add(b as u64));
         Some((0.0, -sw.vadjustment().value(), key))
     });
+}
+
+/// Scrolls the tab's main list back to its top (a tap on the tab that is already open): the first
+/// scrolled list on screen under `page` that isn't at its top. Animated over a quarter of a second;
+/// at once when animations are off or the way is long. At the top already: nothing happens.
+/// (The series' function; here "long" is three screens instead of twenty: far down an endless feed
+/// the rows on the way aren't built, and building them for a quarter-second glide would stutter.)
+pub(crate) fn to_top(page: &gtk::Widget) {
+    let mut queue = std::collections::VecDeque::from([page.clone()]);
+    while let Some(w) = queue.pop_front() {
+        if !w.is_mapped() {
+            continue;
+        }
+        if let Some(sc) = w.downcast_ref::<gtk::ScrolledWindow>() {
+            let adj = sc.vadjustment();
+            let from = adj.value();
+            if from > adj.lower() {
+                let animate = gtk::Settings::default().is_none_or(|s| s.is_gtk_enable_animations()) && from - adj.lower() < 3.0 * adj.page_size().max(1.0);
+                if animate {
+                    let (a2, to) = (adj.clone(), adj.lower());
+                    let target = adw::CallbackAnimationTarget::new(move |v| a2.set_value(v));
+                    adw::TimedAnimation::builder().widget(sc).value_from(from).value_to(to).duration(250).easing(adw::Easing::EaseOutCubic).target(&target).build().play();
+                } else {
+                    adj.set_value(adj.lower());
+                }
+                return;
+            }
+        }
+        let mut c = w.first_child();
+        while let Some(x) = c {
+            c = x.next_sibling();
+            queue.push_back(x);
+        }
+    }
 }
 
 /// The first list on screen that scrolls up and down in `w`.

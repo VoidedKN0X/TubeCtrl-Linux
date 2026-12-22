@@ -94,8 +94,7 @@ fn show(win: &Window, cp: ChannelPage) -> gtk::Widget {
                 let ch = ch.clone();
                 async move { crate::yt::channel::more(&tok, Some(&ch)).await }
             });
-            e.list.set_margin_start(20);
-            e.list.set_margin_end(20);
+            e.set_inset(20);
             if is_shorts {
                 // Clicking a Short in this list plays the whole list in the Shorts player.
                 crate::ui::shorts::remember_list(shorts);

@@ -29,6 +29,7 @@ pub mod search;
 pub mod shorts;
 pub mod text;
 pub mod watch;
+pub mod paging;
 pub mod me;
 pub mod history;
 

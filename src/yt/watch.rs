@@ -101,6 +101,12 @@ pub fn parse(v: &Value) -> WatchInfo {
     w
 }
 
+/// More related videos.
+pub async fn more_related(token: &str) -> anyhow::Result<super::models::Page> {
+    let v = super::watch("next", serde_json::json!({ "continuation": token })).await?;
+    Ok(super::parse::page(v.get("onResponseReceivedEndpoints").unwrap_or(&v)))
+}
+
 /// Chapters written in the description ("00:00 Intro" lines), for videos without real ones.
 pub fn chapters_from_description(desc: &str) -> Vec<Chapter> {
     let mut out: Vec<Chapter> = vec![];
