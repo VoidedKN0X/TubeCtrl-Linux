@@ -379,8 +379,8 @@ pub fn forget_everything() {
     crate::player::stop();
     library::wipe();
     crate::data::account::sign_out();
-    lock::disable();
     crate::ui::images::clear_cache();
+    lock::disable();
 }
 
 // ---------------------------------------------------------------- PIN screens

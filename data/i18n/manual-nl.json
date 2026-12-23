@@ -222,7 +222,7 @@
 "Off decodes everything in software. A video the hardware decoder gets stuck on switches to software by itself.": "Uit decodeert alles in software. Een video waarop de hardwaredecoder vastloopt, schakelt vanzelf over op software.",
 "On another phone or computer, open {a0} and enter this code:": "Open op een andere telefoon of computer {a0} en voer deze code in:",
 "On this phone": "Op deze telefoon",
-"Only strong biometrics such as your fingerprint, checked by the phone's secure hardware. The PIN is still needed after a restart and every 72 hours.": "Alleen sterke biometrie zoals je vingerafdruk, gecontroleerd door de beveiligde hardware van de telefoon. De pincode blijft nodig na een herstart en elke 72 uur.",
+"Your fingerprint, checked by the phone itself. The PIN is still needed after a restart and every 72 hours.": "Je vingerafdruk, gecontroleerd door de telefoon zelf. De pincode blijft nodig na een herstart en om de 72 uur.",
 "Only when the app restarts": "Alleen als de app opnieuw start",
 "Open a link from the clipboard": "Een link van het klembord openen",
 "Open on youtube.com": "Openen op youtube.com",

@@ -222,7 +222,7 @@
 "Off decodes everything in software. A video the hardware decoder gets stuck on switches to software by itself.": "Aus dekodiert alles in Software. Ein Video, bei dem der Hardware-Decoder hängt, wechselt von selbst zu Software.",
 "On another phone or computer, open {a0} and enter this code:": "Öffne auf einem anderen Telefon oder Computer {a0} und gib diesen Code ein:",
 "On this phone": "Auf diesem Telefon",
-"Only strong biometrics such as your fingerprint, checked by the phone's secure hardware. The PIN is still needed after a restart and every 72 hours.": "Nur starke Biometrie wie dein Fingerabdruck, geprüft von der sicheren Hardware des Telefons. Die PIN wird nach einem Neustart und alle 72 Stunden weiter gebraucht.",
+"Your fingerprint, checked by the phone itself. The PIN is still needed after a restart and every 72 hours.": "Dein Fingerabdruck, geprüft vom Telefon selbst. Die PIN wird nach einem Neustart und alle 72 Stunden weiterhin gebraucht.",
 "Only when the app restarts": "Nur beim Neustart der App",
 "Open a link from the clipboard": "Einen Link aus der Zwischenablage öffnen",
 "Open on youtube.com": "Auf youtube.com öffnen",
