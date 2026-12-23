@@ -567,5 +567,17 @@
 "{n} week ago": "vor {n} Woche",
 "{n} weeks ago": "vor {n} Wochen",
 "{n} year ago": "vor {n} Jahr",
-"{n} years ago": "vor {n} Jahren"
+"{n} years ago": "vor {n} Jahren",
+"YouTube's player version wasn't found": "Die Version des YouTube-Players wurde nicht gefunden",
+"YouTube's player code is too large": "Der Player-Code von YouTube ist zu groß",
+"YouTube's player code has no timestamp": "Der Player-Code von YouTube hat keinen Zeitstempel",
+"The player code gave no answer for an address": "Der Player-Code gab keine Antwort für eine Adresse",
+"The player code gave no answer for a signature": "Der Player-Code gab keine Antwort für eine Signatur",
+"This build can't run YouTube's player code": "Diese Version kann den Player-Code von YouTube nicht ausführen",
+"The player code took too long": "Der Player-Code hat zu lange gebraucht",
+"The player code used too much memory": "Der Player-Code hat zu viel Speicher verbraucht",
+"The player code couldn't be solved: no answer": "Der Player-Code konnte nicht gelöst werden: keine Antwort",
+"The player code couldn't be solved: {a0}": "Der Player-Code konnte nicht gelöst werden: {a0}",
+"The player code failed: {a0}": "Der Player-Code ist fehlgeschlagen: {a0}",
+"YouTube's player code didn't download (HTTP {a0})": "Der Player-Code von YouTube wurde nicht geladen (HTTP {a0})"
 }

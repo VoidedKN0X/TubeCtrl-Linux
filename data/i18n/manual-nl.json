@@ -572,5 +572,17 @@
 "More recommendations": "Meer aanbevelingen",
 "More to watch": "Meer om te kijken",
 "That's all for now. Signed out, YouTube has no Home feed of its own: these were videos like the ones you watched, the newest from your subscriptions and Explore. Refresh for new ones, or search.": "Dat is alles voor nu. Zonder account heeft YouTube geen eigen startfeed: dit waren video's zoals die je bekeek, het nieuwste van je abonnementen en Verkennen. Vernieuw voor nieuwe, of zoek.",
-"That's all: YouTube's channel feeds list only each channel's newest videos. Open a channel for its older ones.": "Dat is alles: de kanaalfeeds van YouTube bevatten alleen de nieuwste video's van elk kanaal. Open een kanaal voor de oudere."
+"That's all: YouTube's channel feeds list only each channel's newest videos. Open a channel for its older ones.": "Dat is alles: de kanaalfeeds van YouTube bevatten alleen de nieuwste video's van elk kanaal. Open een kanaal voor de oudere.",
+"YouTube's player version wasn't found": "De versie van YouTubes speler is niet gevonden",
+"YouTube's player code is too large": "De spelercode van YouTube is te groot",
+"YouTube's player code has no timestamp": "De spelercode van YouTube heeft geen tijdstempel",
+"The player code gave no answer for an address": "De spelercode gaf geen antwoord voor een adres",
+"The player code gave no answer for a signature": "De spelercode gaf geen antwoord voor een handtekening",
+"This build can't run YouTube's player code": "Deze versie kan de spelercode van YouTube niet uitvoeren",
+"The player code took too long": "De spelercode deed er te lang over",
+"The player code used too much memory": "De spelercode gebruikte te veel geheugen",
+"The player code couldn't be solved: no answer": "De spelercode kon niet worden opgelost: geen antwoord",
+"The player code couldn't be solved: {a0}": "De spelercode kon niet worden opgelost: {a0}",
+"The player code failed: {a0}": "De spelercode is mislukt: {a0}",
+"YouTube's player code didn't download (HTTP {a0})": "De spelercode van YouTube is niet gedownload (HTTP {a0})"
 }

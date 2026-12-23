@@ -46,5 +46,17 @@
 "HD",
 "4K",
 "Subtitles/CC",
-"Creative Commons"
+"Creative Commons",
+"YouTube's player version wasn't found",
+"YouTube's player code is too large",
+"YouTube's player code has no timestamp",
+"The player code gave no answer for an address",
+"The player code gave no answer for a signature",
+"This build can't run YouTube's player code",
+"The player code took too long",
+"The player code used too much memory",
+"The player code couldn't be solved: no answer",
+"The player code couldn't be solved: {a0}",
+"The player code failed: {a0}",
+"YouTube's player code didn't download (HTTP {a0})"
 ]

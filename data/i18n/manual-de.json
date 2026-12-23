@@ -572,5 +572,17 @@
 "More recommendations": "Mehr Empfehlungen",
 "More to watch": "Mehr zum Ansehen",
 "That's all for now. Signed out, YouTube has no Home feed of its own: these were videos like the ones you watched, the newest from your subscriptions and Explore. Refresh for new ones, or search.": "Das ist alles für jetzt. Ohne Konto hat YouTube keinen eigenen Start-Feed: Das waren Videos wie die, die du angesehen hast, das Neueste von deinen Abos und Entdecken. Aktualisiere für neue oder such etwas.",
-"That's all: YouTube's channel feeds list only each channel's newest videos. Open a channel for its older ones.": "Das ist alles: YouTubes Kanal-Feeds enthalten nur die neuesten Videos jedes Kanals. Öffne einen Kanal für ältere."
+"That's all: YouTube's channel feeds list only each channel's newest videos. Open a channel for its older ones.": "Das ist alles: YouTubes Kanal-Feeds enthalten nur die neuesten Videos jedes Kanals. Öffne einen Kanal für ältere.",
+"YouTube's player version wasn't found": "Die Version des YouTube-Players wurde nicht gefunden",
+"YouTube's player code is too large": "Der Player-Code von YouTube ist zu groß",
+"YouTube's player code has no timestamp": "Der Player-Code von YouTube hat keinen Zeitstempel",
+"The player code gave no answer for an address": "Der Player-Code gab keine Antwort für eine Adresse",
+"The player code gave no answer for a signature": "Der Player-Code gab keine Antwort für eine Signatur",
+"This build can't run YouTube's player code": "Diese Version kann den Player-Code von YouTube nicht ausführen",
+"The player code took too long": "Der Player-Code hat zu lange gebraucht",
+"The player code used too much memory": "Der Player-Code hat zu viel Speicher verbraucht",
+"The player code couldn't be solved: no answer": "Der Player-Code konnte nicht gelöst werden: keine Antwort",
+"The player code couldn't be solved: {a0}": "Der Player-Code konnte nicht gelöst werden: {a0}",
+"The player code failed: {a0}": "Der Player-Code ist fehlgeschlagen: {a0}",
+"YouTube's player code didn't download (HTTP {a0})": "Der Player-Code von YouTube wurde nicht geladen (HTTP {a0})"
 }

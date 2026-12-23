@@ -572,5 +572,17 @@
 "More recommendations": "Plus de recommandations",
 "More to watch": "Plus à regarder",
 "That's all for now. Signed out, YouTube has no Home feed of its own: these were videos like the ones you watched, the newest from your subscriptions and Explore. Refresh for new ones, or search.": "C'est tout pour l'instant. Sans compte, YouTube n'a pas de fil d'accueil : voici des vidéos proches de celles que vous avez regardées, les nouveautés de vos abonnements et Explorer. Actualisez pour en voir de nouvelles, ou faites une recherche.",
-"That's all: YouTube's channel feeds list only each channel's newest videos. Open a channel for its older ones.": "C'est tout : les flux des chaînes YouTube ne contiennent que les vidéos les plus récentes de chaque chaîne. Ouvrez une chaîne pour les plus anciennes."
+"That's all: YouTube's channel feeds list only each channel's newest videos. Open a channel for its older ones.": "C'est tout : les flux des chaînes YouTube ne contiennent que les vidéos les plus récentes de chaque chaîne. Ouvrez une chaîne pour les plus anciennes.",
+"YouTube's player version wasn't found": "La version du lecteur de YouTube est introuvable",
+"YouTube's player code is too large": "Le code du lecteur de YouTube est trop volumineux",
+"YouTube's player code has no timestamp": "Le code du lecteur de YouTube n'a pas d'horodatage",
+"The player code gave no answer for an address": "Le code du lecteur n'a pas répondu pour une adresse",
+"The player code gave no answer for a signature": "Le code du lecteur n'a pas répondu pour une signature",
+"This build can't run YouTube's player code": "Cette version ne peut pas exécuter le code du lecteur de YouTube",
+"The player code took too long": "Le code du lecteur a mis trop de temps",
+"The player code used too much memory": "Le code du lecteur a utilisé trop de mémoire",
+"The player code couldn't be solved: no answer": "Le code du lecteur n'a pas pu être résolu : pas de réponse",
+"The player code couldn't be solved: {a0}": "Le code du lecteur n'a pas pu être résolu : {a0}",
+"The player code failed: {a0}": "Le code du lecteur a échoué : {a0}",
+"YouTube's player code didn't download (HTTP {a0})": "Le code du lecteur de YouTube n'a pas été téléchargé (HTTP {a0})"
 }

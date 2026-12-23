@@ -339,7 +339,7 @@ pub fn code(win: &Window) {
             }
         };
         stack.append(&widgets::text(&f("On another phone or computer, open {a0} and enter this code:", &[("a0", &code.verification_url)]), &[]));
-        stack.append(&gtk::Label::builder().label(&code.user_code).selectable(true).css_classes(["big-number", "accent-text"]).build());
+        stack.append(&gtk::Label::builder().label(&code.user_code).selectable(true).wrap(true).css_classes(["device-code", "accent-text"]).build());
         let copy = gtk::Button::builder().label(t("Copy the code")).css_classes(["pill"]).halign(gtk::Align::Center).build();
         let (w2, c2) = (w.clone(), code.user_code.clone());
         copy.connect_clicked(move |_| widgets::copy(&w2, &c2));

@@ -567,5 +567,17 @@
 "{n} week ago": "il y a {n} semaine",
 "{n} weeks ago": "il y a {n} semaines",
 "{n} year ago": "il y a {n} an",
-"{n} years ago": "il y a {n} ans"
+"{n} years ago": "il y a {n} ans",
+"YouTube's player version wasn't found": "La version du lecteur de YouTube est introuvable",
+"YouTube's player code is too large": "Le code du lecteur de YouTube est trop volumineux",
+"YouTube's player code has no timestamp": "Le code du lecteur de YouTube n'a pas d'horodatage",
+"The player code gave no answer for an address": "Le code du lecteur n'a pas répondu pour une adresse",
+"The player code gave no answer for a signature": "Le code du lecteur n'a pas répondu pour une signature",
+"This build can't run YouTube's player code": "Cette version ne peut pas exécuter le code du lecteur de YouTube",
+"The player code took too long": "Le code du lecteur a mis trop de temps",
+"The player code used too much memory": "Le code du lecteur a utilisé trop de mémoire",
+"The player code couldn't be solved: no answer": "Le code du lecteur n'a pas pu être résolu : pas de réponse",
+"The player code couldn't be solved: {a0}": "Le code du lecteur n'a pas pu être résolu : {a0}",
+"The player code failed: {a0}": "Le code du lecteur a échoué : {a0}",
+"YouTube's player code didn't download (HTTP {a0})": "Le code du lecteur de YouTube n'a pas été téléchargé (HTTP {a0})"
 }

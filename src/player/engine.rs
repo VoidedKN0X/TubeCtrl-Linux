@@ -264,6 +264,8 @@ fn audio_filter(playbin: &gst::Element) -> Option<gst::Element> {
 impl Engine {
     /// `hw`: the hardware video decoders may be used.
     pub fn new(hw: bool) -> anyhow::Result<Rc<Engine>> {
+        // Set up with the first video, not before the app's first window (16 ms on the phone).
+        gst::init()?;
         set_hw_decoding(hw);
         // playbin3: dashdemux2 and hlsdemux2 only work there.
         let playbin = gst::ElementFactory::make("playbin3").build()?;
