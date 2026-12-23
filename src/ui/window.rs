@@ -53,6 +53,7 @@ impl Window {
         // Closed screens are freed (release.rs).
         crate::ui::release::watch(&win, &nav);
         win.connect_close_request(|w| {
+            crate::ui::shorts::closed();
             if !crate::data::prefs::load().background_play {
                 crate::player::stop();
             }
@@ -90,6 +91,14 @@ impl Window {
                 crate::player::pause_for_background();
             }
         });
+        // Shorts: away for a while, then back (another app on top, or the phone asleep).
+        win.connect_is_active_notify(|w| {
+            if w.is_active() {
+                crate::data::library::try_again();
+            }
+            crate::ui::shorts::window_active(w.is_active() && !w.is_suspended());
+        });
+        win.connect_suspended_notify(|w| crate::ui::shorts::window_active(w.is_active() && !w.is_suspended()));
         crate::player::pause_on_screen_lock();
         // Sideways lists swipe by finger inside vertical pages (widgets::hrail).
         crate::ui::widgets::install_hswipe(&win);

@@ -19,7 +19,8 @@ fn state_path() -> std::path::PathBuf {
 
 /// Any channel has its bell on.
 pub fn wanted() -> bool {
-    crate::data::prefs::load().run_in_background && library::with(|l| l.subscriptions.iter().any(|s| s.notify))
+    // (A library that can't be opened yet says nothing: the login entry knows there was a bell.)
+    crate::data::prefs::load().run_in_background && (library::with(|l| l.subscriptions.iter().any(|s| s.notify)) || (library::locked() && autostart_path().exists()))
 }
 
 fn autostart_path() -> std::path::PathBuf {
@@ -67,6 +68,7 @@ pub fn start() {
 }
 
 fn check() {
+    library::try_again();
     let subs: Vec<(String, String)> = library::with(|l| l.subscriptions.iter().filter(|s| s.notify).map(|s| (s.id.clone(), s.name.clone())).collect());
     if subs.is_empty() {
         return;

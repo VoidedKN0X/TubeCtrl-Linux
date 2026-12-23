@@ -112,6 +112,32 @@ pub trait HomeFetch {
     fn account(&self, token: String) -> impl Future<Output = anyhow::Result<Page>> + Send;
 }
 
+/// What Home's sections showed lately, so asking again gives other videos: YouTube's topic channels
+/// and related lists hold many more than a section shows, but give them in the same order each time.
+/// Only while TubeCtrl runs.
+#[derive(Default)]
+pub struct Rotation {
+    round: u32,
+    shown: std::collections::HashMap<String, u32>,
+}
+
+impl Rotation {
+    /// Home was asked again; gives how many times that was.
+    pub fn turn(&mut self) -> u32 {
+        self.round += 1;
+        let old = self.round.saturating_sub(50);
+        self.shown.retain(|_, r| *r >= old);
+        self.round
+    }
+    pub fn note(&mut self, id: &str) {
+        self.shown.insert(id.to_string(), self.round);
+    }
+    /// Never shown first, then longest ago; otherwise YouTube's order.
+    pub fn order<T>(&self, list: &mut [T], id: impl Fn(&T) -> &str) {
+        list.sort_by_key(|v| self.shown.get(id(v)).map_or(0, |r| r + 1));
+    }
+}
+
 const SEP: char = '\n';
 pub const CHUNK: usize = 30;
 
@@ -289,6 +315,28 @@ mod tests {
     fn short(id: &str) -> Item {
         Item::Video(Video { id: id.into(), short: true, ..Default::default() })
     }
+    #[test]
+    fn asking_again_gives_others_first() {
+        let mut r = Rotation::default();
+        let mut l = vids(6, 0);
+        let mut tops = vec![];
+        for round in 0..3 {
+            if round > 0 {
+                r.turn();
+            }
+            // YouTube's answer, the same each time.
+            l.sort_by(|a, b| a.id.cmp(&b.id));
+            r.order(&mut l, |v| &v.id);
+            l[..2].iter().for_each(|v| r.note(&v.id));
+            tops.push(l[..2].iter().map(|v| v.id.clone()).collect::<Vec<_>>());
+        }
+        assert_eq!(tops.concat(), ids(6, 0));
+        // All shown: the ones of longest ago again.
+        r.turn();
+        r.order(&mut l, |v| &v.id);
+        assert_eq!(l[0].id, ids(1, 0)[0]);
+    }
+
     fn not_short(i: &Item) -> bool {
         !matches!(i, Item::Video(v) if v.short)
     }

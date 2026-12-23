@@ -9,7 +9,7 @@ use adw::prelude::*;
 use futures_util::StreamExt;
 use serde::{Deserialize, Serialize};
 
-use crate::data::library;
+use crate::data::{library, sealed};
 use crate::i18n::{f, p, t};
 use crate::ui::cards;
 use crate::ui::window::Window;
@@ -29,14 +29,20 @@ fn cache_path() -> std::path::PathBuf {
     library::data_dir().join("feed.json")
 }
 
-/// The newest videos of these channels, newest first (from the cache when it's fresh).
+/// The newest videos of these channels, newest first (from the cache when it's fresh, unless `force`).
 pub async fn fetch_feed(mut ids: Vec<String>, force: bool) -> anyhow::Result<Vec<Video>> {
     ids.sort();
     if ids.is_empty() {
         return Ok(vec![]);
     }
+    // One at a time: Home and the Subscriptions tab start together, and the second uses what the first got.
+    static ASKING: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+    let _one = ASKING.lock().await;
     let now = library::now();
-    let cached: Option<Cache> = std::fs::read(cache_path()).ok().and_then(|b| serde_json::from_slice(&b).ok());
+    let cached: Option<Cache> = match sealed::read(&cache_path()) {
+        sealed::Read::Data(b) => serde_json::from_slice(&b).ok(),
+        _ => None,
+    };
     if let Some(c) = &cached {
         if !force && c.ids == ids && now - c.at < FRESH_SECS {
             return Ok(c.videos.clone());
@@ -65,8 +71,7 @@ pub async fn fetch_feed(mut ids: Vec<String>, force: bool) -> anyhow::Result<Vec
     videos.truncate(600);
     let c = Cache { at: now, ids, videos: videos.clone() };
     if let Ok(j) = serde_json::to_vec(&c) {
-        let _ = std::fs::create_dir_all(library::data_dir());
-        let _ = std::fs::write(cache_path(), j);
+        let _ = sealed::write(&cache_path(), &j);
     }
     Ok(videos)
 }
@@ -172,21 +177,29 @@ pub fn tab(win: &Window) -> gtk::Widget {
         })
     };
     let header = gtk::Box::new(gtk::Orientation::Vertical, 0);
+    // Asks again for the list on screen, and shows it another way (the chips).
+    type Again = Rc<dyn Fn()>;
+    type Set = Rc<dyn Fn(&gtk::Widget)>;
+    let current: Rc<RefCell<Option<(Again, Set)>>> = Rc::new(RefCell::new(None));
     let load = {
-        let (w, cache, show, set_content, header) = (win.clone(), cache.clone(), show.clone(), set_content.clone(), header.clone());
-        Rc::new(move |force: bool| {
+        let (w, cache, show, set_content, header, current) = (win.clone(), cache.clone(), show.clone(), set_content.clone(), header.clone(), current.clone());
+        Rc::new(move || {
             while let Some(c) = header.first_child() {
                 header.remove(&c);
             }
+            current.replace(None);
+            cache.replace(None);
             // Signed in: your account's subscriptions.
             if crate::data::account::signed_in() {
                 header.append(&account_channels_row(&w));
                 let w2 = w.clone();
-                let loader = widgets::Loader::new(crate::yt::me::subscriptions_feed, move |page| {
+                let loader = widgets::Loader::new(|_| crate::yt::me::subscriptions_feed(), move |page| {
                     let e = cards::Endless::new(&w2, None, page, true, |tok| async move { crate::yt::me::more(&tok).await });
                     e.widget().upcast()
                 });
-                set_content(loader.stack.upcast_ref());
+                set_content(loader.root.upcast_ref());
+                let l2 = loader.clone();
+                current.replace(Some((Rc::new(move || loader.refresh()), Rc::new(move |w| l2.set(w)))));
                 return;
             }
             let ids: Vec<String> = library::with(|l| l.subscriptions.iter().map(|s| s.id.clone()).collect());
@@ -196,39 +209,49 @@ pub fn tab(win: &Window) -> gtk::Widget {
             }
             header.append(&channels_row(&w));
             let (cache, show) = (cache.clone(), show.clone());
-            let loader = widgets::Loader::new(move || fetch_feed(ids.clone(), force), move |v| {
+            let loader = widgets::Loader::new(move |asked| fetch_feed(ids.clone(), asked), move |v| {
                 let v = Rc::new(v);
                 cache.replace(Some(v.clone()));
                 show(&v)
             });
-            set_content(loader.stack.upcast_ref());
+            set_content(loader.root.upcast_ref());
+            let l2 = loader.clone();
+            current.replace(Some((Rc::new(move || loader.refresh()), Rc::new(move |w| l2.set(w)))));
         })
     };
     let chips_row = gtk::Box::new(gtk::Orientation::Horizontal, 0);
-    let (cache2, show2, set2) = (cache.clone(), show.clone(), set_content.clone());
+    let (cache2, show2, cur2) = (cache.clone(), show.clone(), current.clone());
     let chips = widgets::chips(vec![("all".to_string(), t("All").to_string()), ("videos".into(), t("Videos").into()), ("shorts".into(), t("Shorts").into())], Some("all".to_string()), move |k| {
         kind.replace(k);
-        if let Some(v) = cache2.borrow().clone() {
-            set2(&show2(&v));
+        let videos = cache2.borrow().clone();
+        let set = cur2.borrow().as_ref().map(|(_, set)| set.clone());
+        if let (Some(v), Some(set)) = (videos, set) {
+            set(&show2(&v));
         }
     });
     chips.set_hexpand(true);
     chips_row.append(&chips);
     let refresh = gtk::Button::builder().icon_name("view-refresh-symbolic").tooltip_text(t("Refresh")).css_classes(["flat", "circular"]).margin_end(14).valign(gtk::Align::Center).build();
     let l2 = load.clone();
-    refresh.connect_clicked(move |_| l2(true));
+    refresh.connect_clicked(move |_| {
+        let again = current.borrow().as_ref().map(|(again, _)| again.clone());
+        match again {
+            Some(again) => again(),
+            None => l2(),
+        }
+    });
     chips_row.append(&refresh);
     root.append(&chips_row);
     root.append(&header);
     root.append(&content);
-    load(false);
+    load();
     // Subscribing or unsubscribing anywhere: the list again (the cache keeps it quick).
     let count = Rc::new(std::cell::Cell::new(library::with(|l| l.subscriptions.len())));
     let l3 = load.clone();
     library::watch(&root, move || {
         let n = library::with(|l| l.subscriptions.len());
         if count.replace(n) != n {
-            l3(false);
+            l3();
         }
     });
     root.upcast()

@@ -2,13 +2,14 @@
 //! A channel: banner, picture, name, handle, subscribers, Subscribe (kept on this phone), about,
 //! and its Videos, Shorts, Live and Playlists tabs.
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
 use adw::prelude::*;
 
 use crate::i18n::t;
 use crate::ui::cards::{self, Endless};
+use crate::ui::pull::Refresh;
 use crate::ui::window::Window;
 use crate::ui::{images, widgets};
 use crate::yt::channel::ChannelPage;
@@ -60,18 +61,20 @@ fn about(win: &Window, name: &str, desc: &str) {
 }
 
 fn show(win: &Window, cp: ChannelPage) -> gtk::Widget {
-    let cp = Rc::new(cp);
-    let root = gtk::Box::new(gtk::Orientation::Vertical, 0);
+    // The channel as it was last asked for (a pull on its Videos asks for the whole page again).
+    let cp = Rc::new(RefCell::new(Rc::new(cp)));
     let content = gtk::Box::new(gtk::Orientation::Vertical, 0);
     content.set_vexpand(true);
-    let current: Rc<RefCell<Option<Rc<Endless>>>> = Rc::new(RefCell::new(None));
+    let area = Refresh::new(&content);
     let switch: Switch = Rc::new(RefCell::new(None));
     let show_page = {
-        let (w, content, cp, current, switch) = (win.clone(), content.clone(), cp.clone(), current.clone(), Rc::downgrade(&switch));
+        let (w, content, cp, switch) = (win.clone(), content.clone(), cp.clone(), Rc::downgrade(&switch));
         Rc::new(move |kind: String, page: Page| {
             while let Some(c) = content.first_child() {
                 content.remove(&c);
+                crate::ui::release::removed(&c);
             }
+            let cp = cp.borrow().clone();
             let hdr = header(&w, &cp);
             let Some(switch) = switch.upgrade() else { return };
             let tabs = tab_chips(&cp, &kind, &switch);
@@ -79,59 +82,92 @@ fn show(win: &Window, cp: ChannelPage) -> gtk::Widget {
             top.append(&hdr);
             top.append(&tabs);
             top.set_margin_bottom(10);
-            if page.items.is_empty() {
+            let list = if page.items.is_empty() {
                 let col = gtk::Box::new(gtk::Orientation::Vertical, 0);
                 col.append(&top);
                 col.append(&widgets::empty("video-x-generic-symbolic", t("Nothing here"), None));
-                content.append(&widgets::scroll(&col));
-                return;
-            }
-            let ch = cp.channel.clone();
-            // Shorts open in the Shorts player with the rest of the channel's Shorts after them.
-            let is_shorts = kind == "shorts";
-            let shorts: Vec<crate::yt::models::Video> = if is_shorts { page.videos() } else { vec![] };
-            let e = Endless::new(&w, Some(top.upcast_ref()), page, false, move |tok| {
-                let ch = ch.clone();
-                async move { crate::yt::channel::more(&tok, Some(&ch)).await }
+                widgets::scroll(&col)
+            } else {
+                let ch = cp.channel.clone();
+                if kind == "shorts" {
+                    // Shorts open in the Shorts player with the rest of the channel's Shorts after them.
+                    crate::ui::shorts::remember_list(page.videos());
+                }
+                let e = Endless::new(&w, Some(top.upcast_ref()), page, false, move |tok| {
+                    let ch = ch.clone();
+                    async move { crate::yt::channel::more(&tok, Some(&ch)).await }
+                });
+                e.set_inset(20);
+                e.widget()
+            };
+            // (Weak: the list goes when another tab's comes.)
+            let sw = Rc::downgrade(&switch);
+            crate::ui::pull::on_pull(&list, move || {
+                let f = sw.upgrade().and_then(|s| s.borrow().clone());
+                if let Some(f) = f {
+                    f(kind.clone(), true);
+                }
             });
-            e.set_inset(20);
-            if is_shorts {
-                // Clicking a Short in this list plays the whole list in the Shorts player.
-                crate::ui::shorts::remember_list(shorts);
-            }
-            content.append(&e.widget());
-            current.replace(Some(e));
+            content.append(&list);
         })
     };
-    // Tab switching from the chips.
+    // Tab switching from the chips, and asking for the tab again: one request at a time, and
+    // switching goes before an answer still on its way.
     {
-        let (w, cp, show_page) = (win.clone(), cp.clone(), show_page.clone());
-        switch.replace(Some(Rc::new(move |kind: String| {
-            if kind == "videos" {
-                show_page(kind, cp.first.clone());
+        let turn = Rc::new(Cell::new(0u64));
+        let (cp, show_page, area) = (cp.clone(), show_page.clone(), area.clone());
+        switch.replace(Some(Rc::new(move |kind: String, again: bool| {
+            let now = cp.borrow().clone();
+            if again && area.busy() {
                 return;
             }
-            let params = cp.tabs.iter().find(|(k, _)| *k == kind).map(|(_, p)| p.clone()).unwrap_or_default();
-            let (id, ch, sp) = (cp.channel.id.clone(), cp.channel.clone(), show_page.clone());
-            let w2 = w.clone();
+            let me = turn.get() + 1;
+            turn.set(me);
+            area.end();
+            if kind == "videos" && !again {
+                show_page(kind, now.first.clone());
+                return;
+            }
+            area.begin(true);
+            let params = now.tabs.iter().find(|(k, _)| *k == kind).map(|(_, p)| p.clone()).unwrap_or_default();
+            let (id, ch) = (now.channel.id.clone(), now.channel.clone());
+            let (cp, sp, area, turn) = (cp.clone(), show_page.clone(), area.clone(), turn.clone());
             crate::rt::spawn_local(async move {
-                let k2 = kind.clone();
-                let r = crate::rt::run(async move { crate::yt::channel::tab(&id, &params, &ch).await }).await;
+                let whole = kind == "videos";
+                let r = crate::rt::run(async move {
+                    if whole {
+                        crate::yt::channel::open(&id).await.map(|c| (c.first.clone(), Some(c)))
+                    } else {
+                        crate::yt::channel::tab(&id, &params, &ch).await.map(|p| (p, None))
+                    }
+                })
+                .await;
+                if turn.get() != me {
+                    return;
+                }
+                area.end();
                 match r {
-                    Ok(p) => sp(k2, p),
-                    Err(e) => w2.toast(&crate::ui::util::humanize(&e)),
+                    Ok((page, channel)) => {
+                        if let Some(c) = channel {
+                            cp.replace(Rc::new(c));
+                        }
+                        sp(kind, page);
+                    }
+                    Err(e) => crate::ui::pull::failed(&e),
                 }
             });
         })));
     }
-    show_page("videos".into(), cp.first.clone());
-    root.append(&content);
+    let first = cp.borrow().first.clone();
+    show_page("videos".into(), first);
+    let root: gtk::Widget = area.root.clone().upcast();
     // The page keeps its tab switcher.
     unsafe { root.set_data("tubectrl-switch", switch) };
-    root.upcast()
+    root
 }
 
-type Switch = Rc<RefCell<Option<Rc<dyn Fn(String)>>>>;
+/// Shows a tab (its name; true: asked again).
+type Switch = Rc<RefCell<Option<Rc<dyn Fn(String, bool)>>>>;
 
 fn tab_chips(cp: &ChannelPage, selected: &str, switch: &Switch) -> gtk::ScrolledWindow {
     let names = |k: &str| match k {
@@ -152,7 +188,7 @@ fn tab_chips(cp: &ChannelPage, selected: &str, switch: &Switch) -> gtk::Scrolled
         if k != sel {
             let f = sw.upgrade().and_then(|s| s.borrow().clone());
             if let Some(f) = f {
-                f(k);
+                f(k, false);
             }
         }
     })
@@ -161,10 +197,10 @@ fn tab_chips(cp: &ChannelPage, selected: &str, switch: &Switch) -> gtk::Scrolled
 pub fn open(win: &Window, id_or_handle: &str) {
     let id = id_or_handle.to_string();
     let w = win.clone();
-    let loader = widgets::Loader::new(move || {
+    let loader = widgets::Loader::fixed(move |_| {
         let id = id.clone();
         async move { crate::yt::channel::open(&id).await }
     }, move |cp| show(&w, cp));
-    let (page, _) = widgets::page("", &loader.stack);
+    let (page, _) = widgets::page("", &loader.root);
     win.push(&page);
 }

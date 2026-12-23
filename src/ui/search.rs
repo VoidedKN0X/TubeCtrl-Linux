@@ -98,7 +98,6 @@ pub fn open(win: &Window, query: Option<&str>) {
     root.append(&bar);
     let content = gtk::Box::new(gtk::Orientation::Vertical, 0);
     content.set_vexpand(true);
-    root.append(&content);
     let set_content = {
         let content = content.clone();
         Rc::new(move |w: &gtk::Widget| {
@@ -108,10 +107,67 @@ pub fn open(win: &Window, query: Option<&str>) {
             content.append(w);
         })
     };
+    let area = crate::ui::pull::Refresh::new(&content);
+    // Which search the answer on its way belongs to (a newer one, or typing, makes it late).
+    let turn = Rc::new(Cell::new(0u64));
+    root.append(&area.root);
     let results: Rc<RefCell<Option<Rc<Endless>>>> = Rc::new(RefCell::new(None));
     let current_q = Rc::new(RefCell::new(String::new()));
+    // Asks YouTube for the words in `current_q`; `again`: pulled down, the old results stay meanwhile.
+    type Ask = Rc<dyn Fn(bool)>;
+    let ask: Rc<RefCell<Option<Ask>>> = Rc::new(RefCell::new(None));
+    {
+        let (w, set_content, filters, results, current_q, area, turn, ask2) = (win.clone(), set_content.clone(), filters.clone(), results.clone(), current_q.clone(), area.clone(), turn.clone(), Rc::downgrade(&ask));
+        ask.replace(Some(Rc::new(move |again: bool| {
+            if again {
+                if !area.begin(true) {
+                    return;
+                }
+            } else {
+                // Another search: whatever was on its way no longer counts.
+                area.end();
+                area.begin(false);
+                set_content(&widgets::loading());
+            }
+            let me = turn.get() + 1;
+            turn.set(me);
+            let (w, set_content, results, area, turn, ask2, fl) = (w.clone(), set_content.clone(), results.clone(), area.clone(), turn.clone(), ask2.clone(), filters.get());
+            let q = current_q.borrow().clone();
+            crate::rt::spawn_local(async move {
+                let r = crate::rt::run(async move { crate::yt::search::search(&q, fl).await }).await;
+                if turn.get() != me {
+                    return;
+                }
+                area.end();
+                match r {
+                    Ok((page, corrected)) => {
+                        let header: Option<gtk::Widget> = corrected.map(|c| gtk::Label::builder().label(f("Showing results for {a0}", &[("a0", &c)])).xalign(0.0).margin_start(20).margin_bottom(8).css_classes(["dim-label"]).build().upcast());
+                        if page.items.is_empty() {
+                            set_content(&widgets::empty("system-search-symbolic", t("No results"), Some(t("Try other words or fewer filters."))).upcast());
+                            return;
+                        }
+                        let e = Endless::new(&w, header.as_ref(), page, false, |tok| async move { crate::yt::search::more(&tok).await });
+                        e.set_inset(20);
+                        let list = e.widget();
+                        crate::ui::pull::on_pull(&list, move || {
+                            let f = ask2.upgrade().and_then(|a| a.borrow().clone());
+                            if let Some(f) = f {
+                                f(true);
+                            }
+                        });
+                        set_content(list.upcast_ref());
+                        results.replace(Some(e));
+                    }
+                    Err(e) if again => crate::ui::pull::failed(&e),
+                    Err(e) => set_content(&widgets::empty("dialog-warning-symbolic", t("Couldn't search"), Some(&crate::ui::util::humanize(&e))).upcast()),
+                }
+            });
+        })));
+    }
+    // The page keeps it (a pull has only a weak one: no cycle).
+    unsafe { root.set_data("tubectrl-ask", ask.clone()) };
     let run: Rc<dyn Fn(String)> = {
-        let (w, set_content, filters, results, current_q, entry) = (win.clone(), set_content.clone(), filters.clone(), results.clone(), current_q.clone(), entry.clone());
+        let (w, current_q, entry, ask) = (win.clone(), current_q.clone(), entry.clone(), Rc::downgrade(&ask));
         Rc::new(move |q: String| {
             let q = q.trim().to_string();
             if q.is_empty() {
@@ -127,30 +183,10 @@ pub fn open(win: &Window, query: Option<&str>) {
                 entry.set_text(&q);
             }
             library::add_search(&q);
-            set_content(&widgets::loading());
-            let (w2, set2, results2, fl) = (w.clone(), set_content.clone(), results.clone(), filters.get());
-            let q2 = q.clone();
-            crate::rt::spawn_local(async move {
-                let r = crate::rt::run(async move { crate::yt::search::search(&q2, fl).await }).await;
-                match r {
-                    Ok((page, corrected)) => {
-                        let header: Option<gtk::Widget> = corrected.map(|c| gtk::Label::builder().label(f("Showing results for {a0}", &[("a0", &c)])).xalign(0.0).margin_start(20).margin_bottom(8).css_classes(["dim-label"]).build().upcast());
-                        if page.items.is_empty() {
-                            set2(&widgets::empty("system-search-symbolic", t("No results"), Some(t("Try other words or fewer filters."))).upcast());
-                            return;
-                        }
-                        let e = Endless::new(&w2, header.as_ref(), page, false, |tok| async move { crate::yt::search::more(&tok).await });
-                        e.set_inset(20);
-                        set2(e.widget().upcast_ref());
-                        results2.replace(Some(e));
-                    }
-                    Err(e) => {
-                        let w3 = w2.clone();
-                        let _ = w3;
-                        set2(&widgets::empty("dialog-warning-symbolic", t("Couldn't search"), Some(&crate::ui::util::humanize(&e))).upcast());
-                    }
-                }
-            });
+            let f = ask.upgrade().and_then(|a| a.borrow().clone());
+            if let Some(f) = f {
+                f(false);
+            }
         })
     };
     // Suggestions and recent searches while typing.
@@ -195,12 +231,15 @@ pub fn open(win: &Window, query: Option<&str>) {
     }
     let typing_gen = Rc::new(Cell::new(0u64));
     {
-        let (set_content, suggest_scroll, show_suggestions, current_q, typing_gen) = (set_content.clone(), suggest_scroll.clone(), show_suggestions.clone(), current_q.clone(), typing_gen.clone());
+        let (set_content, suggest_scroll, show_suggestions, current_q, typing_gen, area, turn) = (set_content.clone(), suggest_scroll.clone(), show_suggestions.clone(), current_q.clone(), typing_gen.clone(), area.clone(), turn.clone());
         entry.connect_search_changed(move |e| {
             let text = e.text().to_string();
             if text == *current_q.borrow() {
                 return;
             }
+            // (An answer still on its way would replace the suggestions.)
+            turn.set(turn.get() + 1);
+            area.end();
             set_content(suggest_scroll.upcast_ref());
             let g = typing_gen.get() + 1;
             typing_gen.set(g);

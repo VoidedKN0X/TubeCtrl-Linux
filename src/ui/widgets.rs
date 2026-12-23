@@ -386,56 +386,100 @@ pub fn error_view(err: &anyhow::Error, retry: impl Fn() + 'static) -> adw::Statu
     empty_with_button("dialog-warning-symbolic", t("Couldn't load this"), Some(&crate::ui::util::humanize(err)), t("Retry"), retry)
 }
 
-/// A screen area that is loading, failed, or shows content. `load` runs on Tokio; `show` builds the
-/// content on the main loop. Call [Loader::reload] again to refresh.
+/// A screen area that is loading, failed, or shows content. `load` runs on Tokio (it is told
+/// whether this is a refresh that was asked for: then past every cache); `show` builds the content
+/// on the main loop. A list in it can be pulled down to refresh: the old content stays until the
+/// new is there, and stays with a message when that fails.
 pub struct Loader<T: Send + 'static> {
-    pub stack: gtk::Stack,
-    load: Rc<dyn Fn() -> std::pin::Pin<Box<dyn Future<Output = anyhow::Result<T>> + Send>>>,
+    pub root: gtk::Overlay,
+    stack: gtk::Stack,
+    pull: Rc<crate::ui::pull::Refresh>,
+    pullable: bool,
+    load: LoadFn<T>,
     show: Rc<dyn Fn(T) -> gtk::Widget>,
-    quiet: std::cell::Cell<bool>,
 }
+
+type LoadFn<T> = Rc<dyn Fn(bool) -> std::pin::Pin<Box<dyn Future<Output = anyhow::Result<T>> + Send>>>;
 
 impl<T: Send + 'static> Loader<T> {
     pub fn new<F, Fut, S>(load: F, show: S) -> Rc<Self>
     where
-        F: Fn() -> Fut + 'static,
+        F: Fn(bool) -> Fut + 'static,
+        Fut: Future<Output = anyhow::Result<T>> + Send + 'static,
+        S: Fn(T) -> gtk::Widget + 'static,
+    {
+        Self::make(load, show, true)
+    }
+
+    /// Without pull to refresh (comments), or for content that brings its own (a channel).
+    pub fn fixed<F, Fut, S>(load: F, show: S) -> Rc<Self>
+    where
+        F: Fn(bool) -> Fut + 'static,
+        Fut: Future<Output = anyhow::Result<T>> + Send + 'static,
+        S: Fn(T) -> gtk::Widget + 'static,
+    {
+        Self::make(load, show, false)
+    }
+
+    fn make<F, Fut, S>(load: F, show: S, pullable: bool) -> Rc<Self>
+    where
+        F: Fn(bool) -> Fut + 'static,
         Fut: Future<Output = anyhow::Result<T>> + Send + 'static,
         S: Fn(T) -> gtk::Widget + 'static,
     {
         let stack = gtk::Stack::builder().vexpand(true).transition_type(gtk::StackTransitionType::Crossfade).build();
         stack.add_named(&loading(), Some("loading"));
-        let me = Rc::new(Self { stack, load: Rc::new(move || Box::pin(load())), show: Rc::new(show), quiet: std::cell::Cell::new(false) });
-        me.reload();
+        let pull = crate::ui::pull::Refresh::new(&stack);
+        let me = Rc::new(Self { root: pull.root.clone(), stack, pull, pullable, load: Rc::new(move |asked| Box::pin(load(asked))), show: Rc::new(show) });
+        me.run(false);
         me
     }
 
-    /// Loads again; keeps the current content on screen while it loads (no spinner) once shown.
-    pub fn reload(self: &Rc<Self>) {
-        let fut = (self.load)();
-        let me = self.clone();
-        if self.stack.child_by_name("content").is_none() || !self.quiet.get() {
-            if self.stack.child_by_name("content").is_none() {
-                self.stack.set_visible_child_name("loading");
+    /// Asks again, past the caches; what is on screen stays until the answer is there.
+    pub fn refresh(self: &Rc<Self>) {
+        self.run(true);
+    }
+
+    /// Puts `w` on screen (the same data shown another way).
+    pub fn set(self: &Rc<Self>, w: &gtk::Widget) {
+        if let Some(old) = self.stack.child_by_name("content") {
+            self.stack.remove(&old);
+            crate::ui::release::removed(&old);
+        }
+        if self.pullable {
+            if let Some(list) = crate::ui::pull::list_in(w) {
+                // (Let go with the content, release.rs.)
+                let me = self.clone();
+                crate::ui::pull::on_pull(&list, move || me.refresh());
             }
         }
+        self.stack.add_named(w, Some("content"));
+        self.stack.set_visible_child_name("content");
+    }
+
+    fn run(self: &Rc<Self>, asked: bool) {
+        let shown = self.stack.child_by_name("content").is_some();
+        if !self.pull.begin(shown) {
+            return;
+        }
+        if !shown {
+            self.stack.set_visible_child_name("loading");
+        }
+        let fut = (self.load)(asked);
+        let me = self.clone();
         rt::spawn_local(async move {
             let r = rt::run(fut).await;
-            me.quiet.set(true);
+            me.pull.end();
             match r {
-                Ok(v) => {
-                    let w = (me.show)(v);
-                    if let Some(old) = me.stack.child_by_name("content") {
-                        me.stack.remove(&old);
-                    }
-                    me.stack.add_named(&w, Some("content"));
-                    me.stack.set_visible_child_name("content");
-                }
+                Ok(v) => me.set(&(me.show)(v)),
+                Err(e) if shown => crate::ui::pull::failed(&e),
                 Err(e) => {
                     if let Some(old) = me.stack.child_by_name("error") {
                         me.stack.remove(&old);
+                        crate::ui::release::removed(&old);
                     }
                     let m2 = me.clone();
-                    let v = error_view(&e, move || m2.reload());
+                    let v = error_view(&e, move || m2.run(asked));
                     me.stack.add_named(&v, Some("error"));
                     me.stack.set_visible_child_name("error");
                 }

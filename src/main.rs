@@ -93,6 +93,8 @@ fn main() -> gtk::glib::ExitCode {
         .init();
     data::guard::harden_process();
     let _ = rt::rt();
+    // The library's key: asked for now, so it's there when the first screen needs it.
+    data::sealed::again();
     // The app lock's state in the keyring and in the app's files are brought in line, off the start
     // path (it asks the keyring). A lock that was taken off by deleting a file comes back on.
     std::thread::spawn(|| {
@@ -187,7 +189,9 @@ fn main() -> gtk::glib::ExitCode {
         args.remove(i);
         BACKGROUND.store(true, Ordering::SeqCst);
     }
-    app.run_with_args(&args)
+    let code = app.run_with_args(&args);
+    data::library::save();
+    code
 }
 
 fn activate(app: &adw::Application, show: bool) {

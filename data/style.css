@@ -228,3 +228,6 @@ toastoverlay.above-mini > toast { margin-bottom: 148px; }
 
 /* The row under an endless list (cards.rs): "That's all for now", or why the next page didn't come. */
 .list-end { font-size: 10.5pt; margin: 8px 0; }
+
+/* Pull to refresh (pull.rs): a small round card at the top, with the arrow while pulling and the spinner while it loads. */
+.pull-pill { min-width: 44px; min-height: 44px; border-radius: 999px; background: var(--ctrl-highest); color: var(--window-fg-color); border: 1px solid var(--ctrl-border); }

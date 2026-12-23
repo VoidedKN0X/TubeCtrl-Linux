@@ -1,14 +1,16 @@
 // SPDX-License-Identifier: GPL-3.0-only
 //! Your library, kept only on this phone (~/.local/share/tubectrl/library.json): subscriptions,
 //! watch history with resume positions, your playlists, Watch later, saved YouTube playlists and
-//! searches. No Google account is involved; import from YouTube Takeout or NewPipe in import.rs.
+//! searches. The file is sealed (sealed.rs) with a key from the keyring. No Google account is involved; import from YouTube Takeout or NewPipe in import.rs.
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
+use std::sync::Mutex;
 
 use serde::{Deserialize, Serialize};
 
+use super::sealed;
 use crate::yt::models::{Playlist, Video};
 
 const HISTORY_MAX: usize = 5000;
@@ -216,20 +218,105 @@ thread_local! {
     static WATCHERS: RefCell<Vec<(gtk::glib::WeakRef<gtk::Widget>, std::rc::Weak<dyn Fn()>)>> = const { RefCell::new(Vec::new()) };
 }
 
-fn read() -> Library {
-    std::fs::read(path()).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default()
+thread_local! {
+    /// The library is sealed and the keyring didn't give the key (yet): what happens meanwhile is
+    /// kept in memory only, and joins the library when it opens ([unlocked]).
+    static LOCKED: Cell<bool> = const { Cell::new(false) };
+    /// The history was cleared meanwhile: that goes for the sealed one too.
+    static CLEARED: Cell<bool> = const { Cell::new(false) };
 }
 
-fn write(l: &Library) {
+/// The library can't be opened right now (nothing may be concluded from it being empty).
+pub fn locked() -> bool {
+    ensure_loaded();
+    LOCKED.get()
+}
+
+fn read() -> Library {
     let p = path();
-    if let Some(d) = p.parent() {
-        let _ = std::fs::create_dir_all(d);
+    let (l, locked) = read_at(&p);
+    LOCKED.set(locked);
+    l
+}
+
+fn read_at(p: &Path) -> (Library, bool) {
+    match sealed::read(p) {
+        sealed::Read::Missing => (Library::default(), false),
+        sealed::Read::Locked => (Library::default(), true),
+        sealed::Read::Data(b) => match serde_json::from_slice(&b) {
+            Ok(l) => (l, false),
+            Err(e) => {
+                tracing::warn!("library.json isn't readable, set aside: {e}");
+                sealed::set_aside(p);
+                (Library::default(), false)
+            }
+        },
+    }
+}
+
+/// The library as it must be on disk, until it is ([save]).
+static PENDING: Mutex<Option<Vec<u8>>> = Mutex::new(None);
+/// One write at a time.
+static WRITING: Mutex<()> = Mutex::new(());
+
+/// Off the main loop: a long history takes a tenth of a second to seal and sync.
+fn write(l: &Library) {
+    if LOCKED.get() {
+        return;
     }
     if let Ok(j) = serde_json::to_vec(l) {
-        let tmp = p.with_extension("json.tmp");
-        if std::fs::write(&tmp, j).is_ok() {
-            let _ = std::fs::rename(&tmp, &p);
-        }
+        *PENDING.lock().unwrap_or_else(|e| e.into_inner()) = Some(j);
+        std::thread::spawn(save);
+    }
+}
+
+/// Writes what is still to be written (each time the newest). Also called when TubeCtrl quits.
+pub fn save() {
+    let _one = WRITING.lock().unwrap_or_else(|e| e.into_inner());
+    let Some(j) = PENDING.lock().unwrap_or_else(|e| e.into_inner()).take() else { return };
+    let t = std::time::Instant::now();
+    if let Err(e) = sealed::write(&path(), &j) {
+        tracing::warn!("saving the library: {e}");
+    }
+    tracing::debug!("library saved: {} bytes in {:?}", j.len(), t.elapsed());
+}
+
+/// (Called by sealed.rs.) The data key is there after all (the keyring was slow, or is unlocked now): the library opens,
+/// with what happened meanwhile added to it.
+#[cfg_attr(test, allow(dead_code))]
+pub fn unlocked() {
+    super::seen::unlocked();
+    if !LOCKED.get() {
+        return;
+    }
+    let (mut stored, locked) = read_at(&path());
+    if locked {
+        return;
+    }
+    LOCKED.set(false);
+    let since = LIB.with(|l| l.take()).unwrap_or_default();
+    // Watched again meanwhile: the later time counts.
+    stored.history.retain(|h| !since.history.iter().any(|s| s.video.id == h.video.id));
+    LIB.with(|l| l.replace(Some(stored)));
+    if CLEARED.replace(false) {
+        update_quiet(Library::clear_all_history);
+    }
+    let stats = since.stats.clone();
+    let newer = since.positions.clone();
+    merge(since, false);
+    update_quiet(|l| {
+        // What was played meanwhile is the newer position.
+        l.positions.extend(newer);
+        l.stats.sb_skips += stats.sb_skips;
+        l.stats.sb_saved_ms += stats.sb_saved_ms;
+    });
+    super::notifier::sync_autostart();
+}
+
+/// TubeCtrl came to the front, or looks for new videos: a library that didn't open is tried again.
+pub fn try_again() {
+    if LOCKED.get() {
+        sealed::again();
     }
 }
 
@@ -355,6 +442,8 @@ pub fn remove_from_history(id: &str) {
 }
 
 pub fn clear_history() {
+    super::seen::clear();
+    CLEARED.set(LOCKED.get());
     update(|l| l.clear_all_history());
 }
 
@@ -565,8 +654,13 @@ pub fn merge(other: Library, replace: bool) -> (usize, usize, usize) {
 /// Forgets everything (Forget PIN, "Delete all data").
 pub fn wipe() {
     LIB.with(|l| l.replace(Some(Library::default())));
-    let _ = std::fs::remove_file(path());
-    let _ = std::fs::remove_file(data_dir().join("feed.json"));
+    LOCKED.set(false);
+    CLEARED.set(false);
+    let _one = WRITING.lock().unwrap_or_else(|e| e.into_inner());
+    PENDING.lock().unwrap_or_else(|e| e.into_inner()).take();
+    sealed::delete(&path());
+    sealed::delete(&data_dir().join("feed.json"));
+    super::seen::clear();
     changed();
 }
 
@@ -583,6 +677,46 @@ mod tests {
     }
 
     const NOW: i64 = 1_800_000_000;
+
+    /// The library file through its whole life: 1.1.3's plain one, the move, no keyring, a killed
+    /// move, a key that comes back, damage.
+    #[test]
+    fn sealed_library_is_never_lost() {
+        let d = std::env::temp_dir().join(format!("tubectrl-lib-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        let p = d.join("library.json");
+        let key = |k| sealed::TEST_KEY.with(|t| t.set(k));
+        let titles = |p: &Path| read_at(p).0.history.into_iter().map(|h| h.video.id).collect::<Vec<_>>();
+        let mut l = Library { tubectrl_library: 1, ..Default::default() };
+        l.history.push(HistoryEntry { video: video("aaaaaaaaaaa", 600), watched_at: NOW });
+        let plain = serde_json::to_vec(&l).unwrap();
+        std::fs::write(&p, &plain).unwrap();
+        // Killed while writing the sealed copy: half a temporary file, the plain one untouched.
+        std::fs::write(d.join("library.json.tmp"), &sealed::seal(&[7; 32], &plain)[..40]).unwrap();
+        // No keyring: read, left alone.
+        key(None);
+        assert_eq!(titles(&p), ["aaaaaaaaaaa"]);
+        assert_eq!(std::fs::read(&p).unwrap(), plain);
+        // The keyring answers: sealed, the same content, no plain copy left.
+        key(Some([7; 32]));
+        assert_eq!(titles(&p), ["aaaaaaaaaaa"]);
+        let on_disk = std::fs::read(&p).unwrap();
+        assert!(sealed::is_sealed(&on_disk) && !d.join("library.json.tmp").exists());
+        assert_eq!(titles(&p), ["aaaaaaaaaaa"]);
+        // Locked keyring: said so, and a write is refused.
+        key(None);
+        assert!(read_at(&p).1);
+        assert!(sealed::write(&p, b"{}").is_err());
+        assert_eq!(std::fs::read(&p).unwrap(), on_disk);
+        key(Some([7; 32]));
+        assert_eq!(titles(&p), ["aaaaaaaaaaa"]);
+        // A plain file that isn't a library is set aside, not written over.
+        std::fs::write(&p, b"{\"history\": oops").unwrap();
+        assert!(titles(&p).is_empty());
+        assert!(d.join("library.json.unreadable").exists() && !p.exists());
+        std::fs::remove_dir_all(&d).ok();
+    }
 
     #[test]
     fn first_look_adds_what_the_phone_does_not_have() {

@@ -128,7 +128,7 @@ fn list_view(win: &Window, first: CommentPage, replies: bool, header: Option<&gt
 fn open_replies(win: &Window, parent: &Comment, token: &str) {
     let tok = token.to_string();
     let (w, parent) = (win.clone(), parent.clone());
-    let loader = widgets::Loader::new(move || {
+    let loader = widgets::Loader::fixed(move |_| {
         let tok = tok.clone();
         async move { crate::yt::comments::page(&tok).await }
     }, move |page| {
@@ -140,7 +140,7 @@ fn open_replies(win: &Window, parent: &Comment, token: &str) {
         let replies = list_view(&w, page, false, Some(&head));
         replies.upcast()
     });
-    let (page, _) = widgets::page(t("Replies"), &loader.stack);
+    let (page, _) = widgets::page(t("Replies"), &loader.root);
     win.push(&page);
 }
 
@@ -156,7 +156,7 @@ pub fn open(win: &Window, token: &str, count: &str) {
                 content.remove(&c);
             }
             let (w2, st) = (w.clone(), sort_tokens.clone());
-            let loader = widgets::Loader::new(move || {
+            let loader = widgets::Loader::fixed(move |_| {
                 let tok = tok.clone();
                 async move { crate::yt::comments::page(&tok).await }
             }, move |page| {
@@ -165,7 +165,7 @@ pub fn open(win: &Window, token: &str, count: &str) {
                 }
                 list_view(&w2, page, true, None).upcast()
             });
-            content.append(&loader.stack);
+            content.append(&loader.root);
         })
     };
     let root = gtk::Box::new(gtk::Orientation::Vertical, 0);

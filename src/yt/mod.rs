@@ -99,9 +99,26 @@ static VISITOR: Mutex<Option<String>> = Mutex::new(None);
 /// saved, so it doesn't follow you around; without one YouTube answers "Sign in to confirm
 /// you're not a bot".
 pub async fn visitor_data() -> anyhow::Result<String> {
-    if let Some(v) = VISITOR.lock().ok().and_then(|v| v.clone()) {
+    let known = || VISITOR.lock().ok().and_then(|v| v.clone());
+    if let Some(v) = known() {
         return Ok(v);
     }
+    // One asks, the others wait for it (Home starts with half a dozen requests at once).
+    static ASKING: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+    let _one = ASKING.lock().await;
+    if let Some(v) = known() {
+        return Ok(v);
+    }
+    let vd = new_visitor().await?;
+    if let Ok(mut g) = VISITOR.lock() {
+        *g = Some(vd.clone());
+    }
+    Ok(vd)
+}
+
+/// Asks YouTube for a visitor ID of its own, not kept here (each new list of Shorts takes one: with
+/// the same one YouTube starts with the same Shorts).
+pub async fn new_visitor() -> anyhow::Result<String> {
     let base = crate::hook!("TUBECTRL_INNERTUBE_BASE").ok().filter(|_| crate::test_mode() || cfg!(test)).unwrap_or_else(|| "https://www.youtube.com".into());
     let body = http()
         .get(format!("{base}/sw.js_data"))
@@ -116,9 +133,6 @@ pub async fn visitor_data() -> anyhow::Result<String> {
     // [["yt.sw.adr", null, [[[lang, region, …, …, visitorData (index 13), …]]]]]
     let vd = v.pointer("/0/2/0/0/13").and_then(Value::as_str).map(str::to_string).or_else(|| find_visitor(&v));
     let Some(vd) = vd.filter(|s| s.len() > 10) else { return fail("YouTube didn't hand out a visitor ID") };
-    if let Ok(mut g) = VISITOR.lock() {
-        *g = Some(vd.clone());
-    }
     Ok(vd)
 }
 
@@ -161,13 +175,22 @@ pub async fn watch(endpoint: &str, body: Value) -> anyhow::Result<Value> {
 }
 
 /// `with_account` false: without the sign-in, whatever the client.
-pub async fn call_as(endpoint: &str, client: &ClientSpec, mut body: Value, with_account: bool) -> anyhow::Result<Value> {
-    let vd = match visitor_data().await {
-        Ok(v) => v,
-        // No connection: the request itself would only wait for the same answer.
-        Err(e) if e.downcast_ref::<reqwest::Error>().is_some_and(reqwest::Error::is_connect) && !crate::test_mode_mocked() => return Err(e),
-        Err(_) => String::new(),
-    };
+pub async fn call_as(endpoint: &str, client: &ClientSpec, body: Value, with_account: bool) -> anyhow::Result<Value> {
+    let vd = or_none(visitor_data().await)?;
+    call_with(endpoint, client, body, with_account, &vd).await
+}
+
+/// Without a visitor ID a request still goes out, except when there is no connection: it would only
+/// wait for the same answer.
+fn or_none(vd: anyhow::Result<String>) -> anyhow::Result<String> {
+    match vd {
+        Err(e) if e.downcast_ref::<reqwest::Error>().is_some_and(reqwest::Error::is_connect) && !crate::test_mode_mocked() => Err(e),
+        vd => Ok(vd.unwrap_or_default()),
+    }
+}
+
+/// `call` as the visitor `vd` (none when empty).
+async fn call_with(endpoint: &str, client: &ClientSpec, mut body: Value, with_account: bool, vd: &str) -> anyhow::Result<Value> {
     let mut ctx = client.context(&region());
     if !vd.is_empty() {
         ctx["client"]["visitorData"] = json!(vd);
@@ -193,7 +216,7 @@ pub async fn call_as(endpoint: &str, client: &ClientSpec, mut body: Value, with_
         req = req.header(k.as_str(), v.as_str());
     }
     if !vd.is_empty() {
-        req = req.header("X-Goog-Visitor-Id", &vd);
+        req = req.header("X-Goog-Visitor-Id", vd);
     }
     let r = req.send().await?;
     let status = r.status();
@@ -228,6 +251,11 @@ pub async fn signed(endpoint: &str, body: Value) -> anyhow::Result<Value> {
 /// `call` as the web client (search, channels, playlists, comments, related videos).
 pub async fn web(endpoint: &str, body: Value) -> anyhow::Result<Value> {
     call(endpoint, &clients::web(), body).await
+}
+
+/// `web` as the visitor `vd` instead of the app's own.
+pub async fn web_as(endpoint: &str, body: Value, vd: &str) -> anyhow::Result<Value> {
+    call_with(endpoint, &clients::web(), body, true, vd).await
 }
 
 /// GETs `url` as text (RSS feeds, search suggestions, the APIs of SponsorBlock & co).
@@ -275,6 +303,18 @@ mod live_tests {
 
     #[test]
     #[ignore]
+    fn shorts_are_new_each_time() {
+        rt().block_on(async {
+            let a = super::shorts::fresh(Default::default(), vec![]).await.expect("shorts");
+            let shown: Vec<String> = a.ids.iter().take(5).cloned().collect();
+            let b = super::shorts::fresh(Default::default(), shown.clone()).await.expect("shorts again");
+            println!("shorts: {} then {}, {} in both, more={}", a.ids.len(), b.ids.len(), b.ids.iter().filter(|i| a.ids.contains(i)).count(), b.next.is_some());
+            assert!(a.ids[0] != b.ids[0] && b.ids.iter().take(3).all(|i| !shown.contains(i)));
+        });
+    }
+
+    #[test]
+    #[ignore]
     fn player_search_channel_playlist_comments() {
         rt().block_on(async {
             let s = super::player::streams("2Dnj9Dw-lX0").await.expect("streams");
@@ -300,7 +340,7 @@ mod live_tests {
             assert!(!cp.comments.is_empty());
             let pl = super::playlist::open("PLFgquLnL59alCl_2TQvOiD5Vgm1hCaGSI").await.expect("playlist");
             println!("playlist: '{}' {} {} items={}", pl.title, pl.channel, pl.count_text, pl.first.items.len());
-            let sh = super::shorts::seedless().await.expect("shorts");
+            let sh = super::shorts::fresh(Default::default(), vec![]).await.expect("shorts");
             println!("shorts feed: {} next={}", sh.ids.len(), sh.next.is_some());
             let feed = super::feed::channel("UCXuqSBlHAE6Xw-yeJA0Tunw").await.expect("rss");
             println!("rss: {}", feed.len());

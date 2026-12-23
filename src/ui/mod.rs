@@ -18,6 +18,7 @@ pub mod library;
 pub mod lock;
 pub mod menus;
 pub mod playlist;
+pub mod pull;
 pub mod sb_settings;
 pub mod search;
 pub mod settings;

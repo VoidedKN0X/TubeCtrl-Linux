@@ -49,8 +49,11 @@ fn tab_bar(stack: &adw::ViewStack, tabs: &[(&'static str, &'static str, &'static
         b.connect_clicked(move |_| {
             if st.visible_child_name().as_deref() != Some(n) {
                 crate::ui::widgets::haptic("button-pressed");
-            } else if n != "shorts" {
-                // The tab you're on: back to the top of its page (Shorts is a player: nothing to do).
+            } else if n == "shorts" {
+                // The first Short, and from there a new list.
+                crate::ui::shorts::tapped_again();
+            } else {
+                // The tab you're on: back to the top of its page.
                 if let Some(page) = st.visible_child() {
                     to_top(&page);
                 }

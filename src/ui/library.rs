@@ -114,7 +114,7 @@ pub fn account_list(win: &Window, title: &str, which: &str) {
     let which = which.to_string();
     let w = win.clone();
     let loader = widgets::Loader::new(
-        move || {
+        move |_| {
             let which = which.clone();
             async move {
                 match which.as_str() {
@@ -133,7 +133,7 @@ pub fn account_list(win: &Window, title: &str, which: &str) {
             e.widget().upcast()
         },
     );
-    let (page, _) = widgets::page(title, &loader.stack);
+    let (page, _) = widgets::page(title, &loader.root);
     win.push(&page);
 }
 
@@ -143,11 +143,38 @@ pub fn tab(win: &Window) -> gtk::Widget {
     fill(win, &body);
     let (w, b) = (win.clone(), body.clone());
     library::watch(&body, move || fill(&w, &b));
-    widgets::scroll(&body).upcast()
+    synced(win, widgets::scroll(&body)).upcast()
 }
 
-/// A page listing videos from the library, rebuilt when it changes.
-fn list_page(win: &Window, title: &str, empty: (&'static str, &'static str), get: impl Fn() -> Vec<Video> + 'static, ctx: impl Fn(usize) -> Ctx + Clone + 'static) -> (adw::NavigationPage, adw::HeaderBar) {
+/// With history sync on, what you watched elsewhere comes from YouTube: pulling the list down asks
+/// for it now. Everything else here is on the phone, so without it a pull does nothing.
+fn synced(win: &Window, list: gtk::ScrolledWindow) -> gtk::Overlay {
+    let r = crate::ui::pull::Refresh::new(&list);
+    let (w, r2) = (win.clone(), r.clone());
+    crate::ui::pull::on_pull(&list, move || {
+        if crate::data::history_sync::enabled() && r2.begin(true) {
+            let r3 = r2.clone();
+            read_history(&w, 1, move || r3.end());
+        }
+    });
+    r.root.clone()
+}
+
+/// Reads your YouTube history (sync on) and says when that didn't work.
+fn read_history(win: &Window, pages: usize, done: impl FnOnce() + 'static) {
+    let w = win.clone();
+    crate::data::history_sync::refresh(true, pages, move |r| {
+        done();
+        match r {
+            Some(Err(e)) => w.toast(&f("Your YouTube history couldn't be read: {a0}", &[("a0", &e)])),
+            Some(Ok(())) if crate::data::history_sync::paused() == Some(true) => w.toast(t("Your YouTube account's watch history is paused: YouTube doesn't record what you watch, here or elsewhere.")),
+            _ => {}
+        }
+    });
+}
+
+/// A page listing videos from the library, rebuilt when it changes. `synced_too`: the history.
+fn list_page(win: &Window, title: &str, synced_too: bool, empty: (&'static str, &'static str), get: impl Fn() -> Vec<Video> + 'static, ctx: impl Fn(usize) -> Ctx + Clone + 'static) -> (adw::NavigationPage, adw::HeaderBar) {
     let body = widgets::column();
     let stack = gtk::Box::new(gtk::Orientation::Vertical, 0);
     stack.set_vexpand(true);
@@ -183,29 +210,23 @@ fn list_page(win: &Window, title: &str, empty: (&'static str, &'static str), get
     fill();
     library::watch(&stack, fill);
     body.append(&stack);
-    let (page, header) = widgets::page(title, &widgets::scroll(&body));
-    let _ = win;
-    (page, header)
+    let list = widgets::scroll(&body);
+    if synced_too { widgets::page(title, &synced(win, list)) } else { widgets::page(title, &list) }
 }
 
 pub fn open_history(win: &Window) {
-    let (page, header) = list_page(win, t("History"), (t("No history"), t("Videos you watch show up here.")), || library::with(|l| l.history.iter().map(|h| h.video.clone()).collect()), |_| Ctx::History);
+    let (page, header) = list_page(win, t("History"), true, (t("No history"), t("Videos you watch show up here.")), || library::with(|l| l.history.iter().map(|h| h.video.clone()).collect()), |_| Ctx::History);
     let w = win.clone();
     let clear = widgets::icon_button("edit-clear-all-symbolic", t("Clear history"), move |_| widgets::clear_history(&w));
     clear.add_css_class("square-button");
     header.pack_end(&clear);
     win.push(&page);
     // With history sync on: what you watched on your other devices, read now (three pages).
-    let w = win.clone();
-    crate::data::history_sync::refresh(true, 3, move |r| match r {
-        Some(Err(e)) => w.toast(&crate::i18n::f("Your YouTube history couldn't be read: {a0}", &[("a0", &e)])),
-        Some(Ok(())) if crate::data::history_sync::paused() == Some(true) => w.toast(t("Your YouTube account's watch history is paused: YouTube doesn't record what you watch, here or elsewhere.")),
-        _ => {}
-    });
+    read_history(win, 3, || {});
 }
 
 pub fn open_watch_later(win: &Window) {
-    let (page, _) = list_page(win, t("Watch later"), (t("Nothing saved"), t("Save videos for later from their ⋮ menu.")), || library::with(|l| l.watch_later.clone()), |_| Ctx::WatchLater);
+    let (page, _) = list_page(win, t("Watch later"), false, (t("Nothing saved"), t("Save videos for later from their ⋮ menu.")), || library::with(|l| l.watch_later.clone()), |_| Ctx::WatchLater);
     win.push(&page);
 }
 
@@ -214,7 +235,7 @@ pub fn open_local_playlist(win: &Window, id: &str) {
     let Some(name) = name else { return };
     let id2 = id.to_string();
     let id3 = id.to_string();
-    let (page, header) = list_page(win, &name, (t("Empty playlist"), t("Add videos from their ⋮ menu.")), move || library::with(|l| l.playlists.iter().find(|p| p.id == id2).map(|p| p.videos.clone()).unwrap_or_default()), move |_| Ctx::Local(id3.clone()));
+    let (page, header) = list_page(win, &name, false, (t("Empty playlist"), t("Add videos from their ⋮ menu.")), move || library::with(|l| l.playlists.iter().find(|p| p.id == id2).map(|p| p.videos.clone()).unwrap_or_default()), move |_| Ctx::Local(id3.clone()));
     let (w, pid) = (win.clone(), id.to_string());
     let more = widgets::icon_button("view-more-symbolic", t("More"), move |_| {
         let mut a: Vec<(&'static str, String, Box<dyn Fn()>)> = vec![];

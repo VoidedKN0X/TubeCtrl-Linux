@@ -58,10 +58,10 @@ fn show(win: &Window, p: PlaylistPage) -> gtk::Widget {
 pub fn open(win: &Window, id: &str) {
     let id = id.to_string();
     let w = win.clone();
-    let loader = widgets::Loader::new(move || {
+    let loader = widgets::Loader::new(move |_| {
         let id = id.clone();
         async move { crate::yt::playlist::open(&id).await }
     }, move |p| show(&w, p));
-    let (page, _) = widgets::page(t("Playlist"), &loader.stack);
+    let (page, _) = widgets::page(t("Playlist"), &loader.root);
     win.push(&page);
 }

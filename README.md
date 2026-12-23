@@ -33,7 +33,8 @@ YouTube's answers are never read. No Google account is needed; signing in is opt
   auto-generated, or YouTube's translation into your language) drawn in the size you set, sleep
   timer (minutes or at the end of the video), resume where you left off.
 - Live streams (HLS) and premieres; Shorts in a full-screen vertical player (swipe up for the next,
-  tap to pause, likes/dislikes, comments, share, subscribe).
+  tap to pause, likes/dislikes, comments, share, subscribe). Opening TubeCtrl again, or coming back
+  to Shorts after half an hour, starts with new ones; those you saw don't come first again.
 - A mini player inside the app (the video keeps playing small; tap it to go back, × or a swipe
   down stops) above the tab bar and under every screen; sound-only mode. Closing the window stops
   playback and quits TubeCtrl, and locking the screen pauses, like YouTube without Premium.
@@ -74,7 +75,8 @@ hash-prefix lookup).
 - Channels: banner, picture, handle, subscribers, about, Subscribe, and the Videos, Shorts, Live and
   Playlists tabs; playlists with Play all and Save to your library; comments (top/newest, replies,
   pinned and creator hearts), read-only.
-- Endless lists everywhere (the next page loads as you scroll).
+- Endless lists everywhere (the next page loads as you scroll). Pull a list down for new content:
+  Home, Subscriptions, channel tabs, search results, playlists, and Shorts on the first one.
 
 **Your library** (on this phone, ~/.local/share/tubectrl): subscriptions (feed from the channels'
 RSS feeds, newest first), watch history with resume positions, your own playlists (rename, reorder,
@@ -82,7 +84,9 @@ delete), Watch later, saved YouTube playlists, searches. Import from YouTube Tak
 (subscriptions.csv, watch-history.json, playlist CSVs), NewPipe (subscriptions export), FreeTube,
 LibreTube, or a TubeCtrl library file; export and restore the library. Notifications of new videos
 for channels you ring the bell for (checked every 30 minutes, also with the window closed: an XDG
-autostart entry with `--background`, only there while a bell is on).
+autostart entry with `--background`, only there while a bell is on). The library, and which Shorts
+were shown (the last 500, only while Watch history is on), are encrypted (AES-256-GCM) with a key
+kept in gnome-keyring; without a keyring they are ordinary files that only your user can read.
 
 **Signing in with Google (optional)**: first choice **with your browser**: TubeCtrl opens Google's
 sign-in page in your default web browser, you sign in there as usual (email, password, 2-step

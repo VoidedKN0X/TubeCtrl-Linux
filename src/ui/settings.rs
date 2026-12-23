@@ -360,6 +360,9 @@ fn privacy_group(win: &Window, s: &prefs::Prefs) -> Group {
     let w = win.clone();
     g.add(&widgets::switch_row(t("Watch history"), Some(t("Remember what you watch, on this phone only")), Some("document-open-recent-symbolic"), s.history_enabled, move |v| {
         update(|p| p.history_enabled = v);
+        if !v {
+            crate::data::seen::clear();
+        }
         // With history sync on: the same in your YouTube account? Only when you say so.
         if !crate::data::history_sync::on() {
             return;

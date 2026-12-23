@@ -15,7 +15,7 @@ use crate::ui::cards;
 use crate::ui::widgets;
 use crate::ui::window::Window;
 use crate::yt::models::{Item, Shelf, Video};
-use crate::yt::paging::{HomeFetch, HomeMore};
+use crate::yt::paging::{HomeFetch, HomeMore, Rotation};
 use crate::ui::cards::Row;
 
 /// YouTube's topic channels: key, name, channel ID.
@@ -55,6 +55,24 @@ struct HomeData {
     related_token: Option<String>,
     /// The last videos you watched, newest first ("more like what you watched" goes through them).
     recent: Vec<String>,
+    /// The sections that didn't load, by name (Explore's by their topic).
+    failed: Vec<String>,
+}
+
+impl HomeData {
+    /// After a refresh: a section that didn't load stays as it was.
+    fn keep(&mut self, old: &HomeData) {
+        for k in std::mem::take(&mut self.failed) {
+            match k.as_str() {
+                "recommended" => (self.recommended, self.rec_token) = (old.recommended.clone(), old.rec_token.clone()),
+                "subs" => self.subs = old.subs.clone(),
+                "because" => (self.because, self.related, self.related_token) = (old.because.clone(), old.related.clone(), old.related_token.clone()),
+                topic => self.explore.extend(old.explore.iter().filter(|(t, _)| t == topic).cloned()),
+            }
+        }
+        let place = |k: &str| TOPICS.iter().position(|t| t.0 == k);
+        self.explore.sort_by_key(|(k, _)| place(k));
+    }
 }
 
 /// How many of each section show before the endless part.
@@ -81,23 +99,24 @@ impl HomeFetch for Live {
     }
 }
 
-async fn load_all(sub_ids: Vec<String>, recent: Vec<Video>, explore: bool, related: bool) -> anyhow::Result<HomeData> {
+/// `asked`: a refresh, past the caches; with nothing new at all it fails, so what is there stays.
+async fn load_all(sub_ids: Vec<String>, recent: Vec<Video>, explore: bool, related: bool, asked: bool) -> anyhow::Result<HomeData> {
     let mut d = HomeData::default();
     let signed = crate::data::account::signed_in();
     let last = recent.first().cloned();
     d.recent = if related { recent.iter().map(|v| v.id.clone()).collect() } else { vec![] };
     let rec_fut = async {
         if signed {
-            crate::yt::me::home().await.map(|p| (p.videos(), p.continuation)).unwrap_or_default()
+            crate::yt::me::home().await.map(|p| (p.videos(), p.continuation)).ok()
         } else {
-            (vec![], None)
+            Some((vec![], None))
         }
     };
     let subs_fut = async {
         if signed {
             crate::yt::me::subscriptions_feed().await.map(|p| p.videos())
         } else {
-            crate::ui::subs::fetch_feed(sub_ids, false).await
+            crate::ui::subs::fetch_feed(sub_ids, asked).await
         }
     };
     let because_fut = async {
@@ -114,13 +133,18 @@ async fn load_all(sub_ids: Vec<String>, recent: Vec<Video>, explore: bool, relat
         futures_util::future::join_all(futs).await
     };
     let (rec, subs, because, ex) = tokio::join!(rec_fut, subs_fut, because_fut, explore_fut);
-    (d.recommended, d.rec_token) = rec;
+    if rec.is_none() {
+        d.failed.push("recommended".into());
+    }
+    (d.recommended, d.rec_token) = rec.unwrap_or_default();
     let mut error = None;
     d.subs = subs.unwrap_or_else(|e| {
+        d.failed.push("subs".into());
         error = Some(e);
         vec![]
     });
     if let Some((title, videos, token)) = because.unwrap_or_else(|e| {
+        d.failed.push("because".into());
         error = Some(e);
         None
     }) {
@@ -134,17 +158,35 @@ async fn load_all(sub_ids: Vec<String>, recent: Vec<Video>, explore: bool, relat
         match shelves {
             Ok(s) if !s.is_empty() => d.explore.push((k, s)),
             Ok(_) => {}
-            Err(e) => error = Some(e),
+            Err(e) => {
+                d.failed.push(k);
+                error = Some(e);
+            }
         }
     }
     if d.recommended.is_empty() && d.subs.is_empty() && d.because.is_none() && d.explore.is_empty() {
+        if let (true, Some(e)) = (asked, error.take()) {
+            return Err(e);
+        }
         d.error = error;
     }
     Ok(d)
 }
 
-/// Loads Home again (set once the tab is built).
-type Retry = Rc<RefCell<Option<Rc<dyn Fn()>>>>;
+/// Puts what the sections didn't show lately first (your subscriptions stay newest first).
+fn renew(d: &mut HomeData, r: &Rotation) {
+    r.order(&mut d.recommended, |v| &v.id);
+    r.order(&mut d.related, |v| &v.id);
+    if let Some((_, videos)) = &mut d.because {
+        *videos = d.related.iter().take(BECAUSE_FIRST).cloned().collect();
+    }
+    for shelf in d.explore.iter_mut().flat_map(|(_, s)| s) {
+        r.order(&mut shelf.items, |i| i.id());
+    }
+}
+
+/// Home's loader (set once the tab is built).
+type Again = Rc<RefCell<Option<Rc<widgets::Loader<HomeData>>>>>;
 
 fn section(title: &str) -> gtk::Label {
     gtk::Label::builder().label(title).xalign(0.0).css_classes(["section-title"]).margin_start(20).margin_end(20).margin_top(18).margin_bottom(10).ellipsize(gtk::pango::EllipsizeMode::End).build()
@@ -190,13 +232,14 @@ fn kept(items: &[Item]) -> Vec<Video> {
 /// The page: its sections, then the endless part. Signed in that is YouTube's Home feed, for as long
 /// as YouTube has more; signed out, more like what you watched, the rest of your subscriptions' new
 /// videos and the rest of Explore, and where those end the page says so.
-fn show(win: &Window, d: &HomeData, chip: &str, retry: &Retry) -> gtk::Widget {
+fn show(win: &Window, d: &HomeData, chip: &str, again: &Again, rotation: &RefCell<Rotation>) -> gtk::Widget {
     let mut rows: Vec<Row> = vec![];
     let mut shown = std::collections::HashSet::new();
     let mut any = false;
     let mut first = crate::yt::models::Page::default();
     let mut source = HomeMore::default();
     let mut account_feed = false;
+    let note = |videos: &[Video]| videos.iter().for_each(|v| rotation.borrow_mut().note(&v.id));
     if chip == "all" {
         let cont: Vec<Video> = library::with(|l| l.history.iter().filter(|h| library::progress(&h.video.id).is_some_and(|p| p > 0.03 && p < 0.95)).take(10).map(|h| h.video.clone()).collect());
         if !cont.is_empty() {
@@ -209,6 +252,7 @@ fn show(win: &Window, d: &HomeData, chip: &str, retry: &Retry) -> gtk::Widget {
         if !rec.is_empty() {
             section_row(&mut rows, t("Recommended for you"));
             cards(&mut rows, &mut shown, rec);
+            note(rec);
             any = true;
         }
         let subs_all: Vec<Video> = d.subs.iter().filter(|v| !v.short).cloned().collect();
@@ -221,6 +265,7 @@ fn show(win: &Window, d: &HomeData, chip: &str, retry: &Retry) -> gtk::Widget {
         if let Some((title, videos)) = &d.because {
             section_row(&mut rows, &f("Because you watched {a0}", &[("a0", title)]));
             cards(&mut rows, &mut shown, videos);
+            note(videos);
             any = true;
         }
         // Explore: the first shelf of each topic, a few videos each.
@@ -232,6 +277,7 @@ fn show(win: &Window, d: &HomeData, chip: &str, retry: &Retry) -> gtk::Widget {
                     let title = if s.title.is_empty() { t(name).to_string() } else { format!("{} · {}", t(name), s.title) };
                     section_row(&mut rows, &title);
                     cards(&mut rows, &mut shown, &vids);
+                    note(&vids);
                     any = true;
                 }
             }
@@ -264,15 +310,16 @@ fn show(win: &Window, d: &HomeData, chip: &str, retry: &Retry) -> gtk::Widget {
                 section_row(&mut rows, &s.title);
             }
             cards(&mut rows, &mut shown, &vids);
+            note(&vids[..vids.len().min(EXPLORE_FIRST)]);
             any = true;
         }
     }
     if let Some(e) = &d.error {
-        let r = retry.clone();
+        let again = again.clone();
         let v = widgets::error_view(e, move || {
-            let again = r.borrow().clone();
-            if let Some(again) = again {
-                again();
+            let l = again.borrow().clone();
+            if let Some(l) = l {
+                l.refresh();
             }
         });
         if !any {
@@ -299,41 +346,36 @@ fn show(win: &Window, d: &HomeData, chip: &str, retry: &Retry) -> gtk::Widget {
 pub fn tab(win: &Window) -> gtk::Widget {
     let root = gtk::Box::new(gtk::Orientation::Vertical, 0);
     let chip = Rc::new(RefCell::new("all".to_string()));
-    let holder = gtk::Box::new(gtk::Orientation::Vertical, 0);
-    holder.set_vexpand(true);
     let cache: Rc<RefCell<Option<Rc<HomeData>>>> = Rc::new(RefCell::new(None));
-    let loader: Rc<RefCell<Option<Rc<widgets::Loader<HomeData>>>>> = Rc::new(RefCell::new(None));
-    let set_child = {
-        let holder = holder.clone();
-        move |w: &gtk::Widget| {
-            while let Some(c) = holder.first_child() {
-                holder.remove(&c);
-            }
-            holder.append(w);
-        }
+    let rotation = Rc::new(RefCell::new(Rotation::default()));
+    let again: Again = Rc::new(RefCell::new(None));
+    let loader = {
+        let (w, chip, cache, again, rotation, rot) = (win.clone(), chip.clone(), cache.clone(), again.clone(), rotation.clone(), rotation.clone());
+        widgets::Loader::new(
+            move |asked| {
+                let p = prefs::load();
+                let subs: Vec<String> = library::with(|l| l.subscriptions.iter().map(|s| s.id.clone()).collect());
+                let mut last: Vec<Video> = library::with(|l| l.history.iter().filter(|h| !h.video.short).take(RECENT_FOR_MORE).map(|h| h.video.clone()).collect());
+                // Each time you ask: more like the next one you watched.
+                if asked {
+                    let n = rot.borrow_mut().turn() as usize;
+                    let len = last.len().max(1);
+                    last.rotate_left(n % len);
+                }
+                load_all(subs, last, p.home_explore, p.home_related, asked)
+            },
+            move |mut d| {
+                renew(&mut d, &rotation.borrow());
+                if let Some(old) = cache.borrow().as_ref() {
+                    d.keep(old);
+                }
+                let d = Rc::new(d);
+                cache.replace(Some(d.clone()));
+                show(&w, &d, &chip.borrow(), &again, &rotation)
+            },
+        )
     };
-    let retry: Retry = Rc::new(RefCell::new(None));
-    let build = {
-        let retry = retry.clone();
-        let (w, chip, cache, loader, set_child) = (win.clone(), chip.clone(), cache.clone(), loader.clone(), set_child.clone());
-        Rc::new(move || {
-            let p = prefs::load();
-            let subs: Vec<String> = library::with(|l| l.subscriptions.iter().map(|s| s.id.clone()).collect());
-            let last: Vec<Video> = library::with(|l| l.history.iter().filter(|h| !h.video.short).take(RECENT_FOR_MORE).map(|h| h.video.clone()).collect());
-            let (w2, chip2, cache2, retry2) = (w.clone(), chip.clone(), cache.clone(), retry.clone());
-            let l = widgets::Loader::new(
-                move || load_all(subs.clone(), last.clone(), p.home_explore, p.home_related),
-                move |d| {
-                    let d = Rc::new(d);
-                    cache2.replace(Some(d.clone()));
-                    show(&w2, &d, &chip2.borrow(), &retry2)
-                },
-            );
-            set_child(l.stack.upcast_ref());
-            loader.replace(Some(l));
-        })
-    };
-    retry.replace(Some(build.clone()));
+    again.replace(Some(loader.clone()));
     let mut items: Vec<(String, String)> = vec![("all".into(), t("All").into())];
     if prefs::load().home_explore {
         for (k, n, _) in TOPICS {
@@ -341,24 +383,22 @@ pub fn tab(win: &Window) -> gtk::Widget {
         }
     }
     let chips_row = gtk::Box::new(gtk::Orientation::Horizontal, 0);
-    let (w, cache2, b2, set2) = (win.clone(), cache.clone(), build.clone(), set_child.clone());
-    let chip2 = chip.clone();
+    let (w, l2) = (win.clone(), loader.clone());
     let chips = widgets::chips(items, Some("all".to_string()), move |k| {
-        chip2.replace(k.clone());
-        let cached = cache2.borrow().clone();
-        match cached {
-            Some(d) => set2(&show(&w, &d, &k, &retry)),
-            None => b2(),
+        chip.replace(k.clone());
+        // (Not there yet: the answer on its way shows it.)
+        let cached = cache.borrow().clone();
+        if let Some(d) = cached {
+            l2.set(&show(&w, &d, &k, &again, &rotation));
         }
     });
     chips.set_hexpand(true);
     chips_row.append(&chips);
     let refresh = gtk::Button::builder().icon_name("view-refresh-symbolic").tooltip_text(t("Refresh")).css_classes(["flat", "circular"]).margin_end(14).valign(gtk::Align::Center).build();
-    let b3 = build.clone();
-    refresh.connect_clicked(move |_| b3());
+    let l3 = loader.clone();
+    refresh.connect_clicked(move |_| l3.refresh());
     chips_row.append(&refresh);
     root.append(&chips_row);
-    root.append(&holder);
-    build();
+    root.append(&loader.root);
     root.upcast()
 }

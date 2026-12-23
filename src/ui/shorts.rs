@@ -3,16 +3,34 @@
 //! own endless Shorts sequence (the one anyone gets without an account); a Short opened from a
 //! channel or a link plays first, with the rest of that channel's Shorts after it. Likes and
 //! dislikes come from Return YouTube Dislike; SponsorBlock works here too.
+//!
+//! The list and your place in it stay for a quick look elsewhere. After [AWAY_SECS] away, or once the
+//! window was closed (TubeCtrl may go on running without one), a new list comes: asked as a new
+//! visitor and without the Shorts that were on screen before (data/seen.rs).
 
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
 use adw::prelude::*;
 
+use crate::data::seen;
 use crate::i18n::t;
+use crate::ui::pull::Refresh;
 use crate::ui::window::Window;
 use crate::ui::{fmt, images, widgets};
 use crate::yt::models::Video;
+
+/// So long away from Shorts (another tab, another app), and you start with new ones.
+const AWAY_SECS: i64 = 30 * 60;
+
+fn away_secs() -> i64 {
+    crate::hook!("TUBECTRL_TEST_SHORTS_AWAY").ok().filter(|_| crate::test_mode()).and_then(|v| v.parse().ok()).unwrap_or(AWAY_SECS)
+}
+
+/// Whether a list left at `left` is too old at `now` (seconds; a clock set back counts as long ago).
+fn too_old(left: Option<i64>, now: i64, limit: i64) -> bool {
+    left.is_some_and(|l| now - l >= limit || now < l)
+}
 
 struct Page {
     root: gtk::Overlay,
@@ -42,6 +60,15 @@ struct Shorts {
     /// The follow timer runs (only while visible).
     ticking: Cell<bool>,
     status: gtk::Stack,
+    /// The visitor `next` belongs to.
+    visitor: RefCell<String>,
+    /// When you left Shorts (None: they're in front of you).
+    left: Cell<Option<i64>>,
+    /// Goes up when the list is replaced: an answer asked for before that is dropped.
+    turn: Cell<u64>,
+    /// How far this list was seen (Shorts up to here were on screen).
+    reached: Cell<usize>,
+    pull: Rc<Refresh>,
 }
 
 thread_local! {
@@ -158,34 +185,127 @@ impl Shorts {
         }
     }
 
+    /// The next Shorts at the list's end (or the first ones, when there are none).
     fn load_more(self: &Rc<Self>) {
+        if self.videos.borrow().is_empty() {
+            return self.renew(false);
+        }
         if self.loading.replace(true) {
             return;
         }
-        let token = self.next.borrow().clone();
-        let me = self.clone();
+        let (token, visitor) = (self.next.borrow().clone(), self.visitor.borrow().clone());
+        let have = self.videos.borrow().iter().map(|v| v.id.clone()).collect();
+        let seen = seen::list();
+        let (me, turn) = (self.clone(), self.turn.get());
         crate::rt::spawn_local(async move {
             let r = crate::rt::run(async move {
                 match token {
-                    Some(t) => crate::yt::shorts::more(&t).await,
-                    None => crate::yt::shorts::seedless().await,
+                    Some(t) => crate::yt::shorts::more(t, visitor, have, seen).await,
+                    None => crate::yt::shorts::fresh(have, seen).await,
                 }
             })
             .await;
+            if me.turn.get() != turn {
+                return;
+            }
             me.loading.set(false);
             match r {
                 Ok(seq) => {
                     me.next.replace(seq.next);
-                    me.add(seq.ids.into_iter().map(|id| Video { id, short: true, ..Default::default() }).collect());
+                    me.visitor.replace(seq.visitor);
+                    me.add(shorts(seq.ids));
+                }
+                Err(e) => me.win.toast(&crate::ui::util::humanize(&e)),
+            }
+        });
+    }
+
+    /// A new list instead of this one. `keep`: this one stays on screen (and plays) until the new one
+    /// is there (pulled down, the tab tapped); else a loading page shows, and this one comes back only
+    /// if there is no new one.
+    fn renew(self: &Rc<Self>, keep: bool) {
+        if !self.pull.begin(keep) {
+            return;
+        }
+        if !keep {
+            self.status.set_visible_child_name("loading");
+        }
+        // Also what is on its way for the end of the old list.
+        let turn = self.turn.get() + 1;
+        self.turn.set(turn);
+        self.loading.set(true);
+        let mut seen = seen::list();
+        // The ones you saw in this list, also when no history is kept.
+        for v in self.videos.borrow().iter().take(self.reached.get()) {
+            if !seen.contains(&v.id) {
+                seen.push(v.id.clone());
+            }
+        }
+        let me = self.clone();
+        crate::rt::spawn_local(async move {
+            let r = crate::rt::run(crate::yt::shorts::fresh(Default::default(), seen)).await;
+            if me.turn.get() != turn {
+                return;
+            }
+            me.pull.end();
+            me.loading.set(false);
+            match r {
+                Ok(seq) => {
+                    me.empty_list();
+                    me.next.replace(seq.next);
+                    me.visitor.replace(seq.visitor);
+                    me.add(shorts(seq.ids));
                 }
                 Err(e) => {
-                    if me.videos.borrow().is_empty() {
-                        me.status.set_visible_child_name("status");
+                    let none = me.videos.borrow().is_empty();
+                    me.status.set_visible_child_name(if none { "status" } else { "shorts" });
+                    if !keep && !none && me.visible.get() {
+                        me.go_on();
                     }
                     me.win.toast(&crate::ui::util::humanize(&e));
                 }
             }
         });
+    }
+
+    /// Takes every page away. (Removing pages moves the carousel, page-changed: not "visible"
+    /// meanwhile, so that doesn't start an old Short.)
+    fn empty_list(&self) {
+        let on = self.visible.replace(false);
+        while self.carousel.n_pages() > 0 {
+            let c = self.carousel.nth_page(0);
+            self.carousel.remove(&c);
+            crate::ui::release::removed(&c);
+        }
+        self.pages.borrow_mut().clear();
+        self.videos.borrow_mut().clear();
+        self.current.set(None);
+        self.reached.set(0);
+        self.visible.set(on);
+    }
+
+    /// The Short on screen plays (again).
+    fn go_on(self: &Rc<Self>) {
+        let i = self.carousel.position().round() as usize;
+        let playing = crate::player::active().filter(|p| p.mode.get() == crate::player::Mode::Short && p.video.borrow().as_ref().map(|v| v.id.clone()) == self.videos.borrow().get(i).map(|v| v.id.clone()));
+        match playing {
+            Some(p) => p.set_playing(true),
+            None => self.play_at(i),
+        }
+    }
+
+    /// Shorts are in front of you: a new list when you were away for long or there is none, else on
+    /// where you were (`play`).
+    fn back(self: &Rc<Self>, play: bool) {
+        let old = too_old(self.left.take(), crate::data::library::now(), away_secs());
+        if self.videos.borrow().is_empty() || old {
+            if old {
+                pause();
+            }
+            self.renew(false);
+        } else if play {
+            self.go_on();
+        }
     }
 
     fn play_at(self: &Rc<Self>, i: usize) {
@@ -198,6 +318,8 @@ impl Shorts {
             }
         }
         self.current.set(Some(i));
+        self.reached.set(self.reached.get().max(i + 1));
+        seen::add(&v.id);
         if let Some(player) = crate::player::play_short(&self.win, &v) {
             let known = self.listening.borrow().ptr_eq(&Rc::downgrade(&player));
             if !known {
@@ -280,15 +402,16 @@ pub fn tab(win: &Window) -> gtk::Widget {
     let w = win.clone();
     let retry = widgets::empty_with_button("tube-shorts-symbolic", t("No Shorts"), Some(t("YouTube didn't send any Shorts. Check your connection.")), t("Retry"), move || {
         if let Some(s) = SHORTS.with(|s| s.borrow().clone()) {
-            s.status.set_visible_child_name("loading");
-            s.load_more();
+            s.renew(false);
         }
         let _ = &w;
     });
     status.add_named(&retry, Some("status"));
     status.add_named(&carousel, Some("shorts"));
     status.set_visible_child_name("loading");
-    let me = Rc::new(Shorts { win: win.clone(), carousel: carousel.clone(), videos: RefCell::new(vec![]), pages: RefCell::new(vec![]), next: RefCell::new(None), loading: Cell::new(false), current: Cell::new(None), listening: RefCell::new(std::rc::Weak::new()), visible: Cell::new(false), ticking: Cell::new(false), status: status.clone() });
+    let pull = Refresh::new(&status);
+    let me = Rc::new(Shorts { win: win.clone(), carousel: carousel.clone(), videos: RefCell::new(vec![]), pages: RefCell::new(vec![]), next: RefCell::new(None), loading: Cell::new(false), current: Cell::new(None), listening: RefCell::new(std::rc::Weak::new()), visible: Cell::new(false), ticking: Cell::new(false), status: status.clone(), visitor: Default::default(), left: Cell::new(None), turn: Cell::new(0), reached: Cell::new(0), pull: pull.clone() });
+    pull_on_first(&me);
     let mw = Rc::downgrade(&me);
     carousel.connect_page_changed(move |_, i| {
         if let Some(me) = mw.upgrade() {
@@ -311,7 +434,59 @@ pub fn tab(win: &Window) -> gtk::Widget {
             });
         }
     }
-    status.upcast()
+    pull.root.clone().upcast()
+}
+
+/// Pulling the first Short down asks for new ones (the carousel itself does nothing with that swipe).
+fn pull_on_first(me: &Rc<Shorts>) {
+    let g = gtk::GestureDrag::builder().propagation_phase(gtk::PropagationPhase::Capture).build();
+    let ours = Rc::new(Cell::new(false));
+    let (o, mw) = (ours.clone(), Rc::downgrade(me));
+    g.connect_drag_begin(move |g, _, _| {
+        o.set(false);
+        let first = mw.upgrade().is_some_and(|me| me.carousel.n_pages() > 0 && me.carousel.position() < 0.01 && !me.pull.busy());
+        if !first {
+            g.set_state(gtk::EventSequenceState::Denied);
+        }
+    });
+    let (o, mw) = (ours.clone(), Rc::downgrade(me));
+    g.connect_drag_update(move |g, dx, dy| {
+        let Some(me) = mw.upgrade() else { return };
+        if !o.get() {
+            if dx.abs() < 10.0 && dy.abs() < 10.0 {
+                return;
+            }
+            if dy < dx.abs() * 1.2 {
+                g.set_state(gtk::EventSequenceState::Denied);
+                return;
+            }
+            o.set(true);
+            g.set_state(gtk::EventSequenceState::Claimed);
+        }
+        me.pull.follow(dy);
+    });
+    let mw = Rc::downgrade(me);
+    g.connect_drag_end(move |_, _, dy| {
+        let Some(me) = mw.upgrade().filter(|_| ours.replace(false)) else { return };
+        me.pull.let_go();
+        if dy >= crate::ui::pull::DISTANCE {
+            me.renew(true);
+        }
+    });
+    me.pull.root.add_controller(g);
+}
+
+fn shorts(ids: Vec<String>) -> Vec<Video> {
+    ids.into_iter().map(|id| Video { id, short: true, ..Default::default() }).collect()
+}
+
+/// The Short that plays pauses.
+fn pause() {
+    if let Some(p) = crate::player::active() {
+        if p.mode.get() == crate::player::Mode::Short {
+            p.set_playing(false);
+        }
+    }
 }
 
 /// Keeps the Short on screen in step with the player, only while the Shorts tab shows (a timer
@@ -342,28 +517,51 @@ pub fn tab_visible(on: bool) {
     }
     if on {
         follow(&me);
-        if me.videos.borrow().is_empty() {
-            me.load_more();
-        } else {
-            let i = me.carousel.position().round() as usize;
-            let same = crate::player::active().is_some_and(|p| p.mode.get() == crate::player::Mode::Short && p.video.borrow().as_ref().map(|v| v.id.clone()) == me.videos.borrow().get(i).map(|v| v.id.clone()));
-            if same {
-                if let Some(p) = crate::player::active() {
-                    p.set_playing(true);
-                }
-            } else {
-                me.play_at(i);
-            }
-        }
-    } else if let Some(p) = crate::player::active() {
-        if p.mode.get() == crate::player::Mode::Short {
-            p.set_playing(false);
-        }
+        me.back(true);
+    } else {
+        me.left.set(Some(crate::data::library::now()));
+        pause();
+    }
+}
+
+/// The window came to the front, or something else did.
+pub fn window_active(on: bool) {
+    let Some(me) = SHORTS.with(|s| s.borrow().clone()).filter(|me| me.visible.get()) else { return };
+    if on {
+        me.back(false);
+    } else if me.left.get().is_none() {
+        me.left.set(Some(crate::data::library::now()));
+    }
+}
+
+/// The window was closed: TubeCtrl may go on without it, but the next time starts with new Shorts.
+pub fn closed() {
+    let Some(me) = SHORTS.with(|s| s.borrow().clone()) else { return };
+    me.turn.set(me.turn.get() + 1);
+    me.loading.set(false);
+    me.pull.end();
+    me.empty_list();
+    me.next.replace(None);
+    me.status.set_visible_child_name("loading");
+}
+
+/// The Shorts tab was tapped while it was open: the first Short, or new ones when it is there.
+pub fn tapped_again() {
+    let Some(me) = SHORTS.with(|s| s.borrow().clone()).filter(|me| me.carousel.n_pages() > 0) else { return };
+    let at = me.carousel.position();
+    if at < 0.5 {
+        me.renew(true);
+    } else {
+        me.carousel.scroll_to(&me.carousel.nth_page(0), at < 3.5);
     }
 }
 
 /// Plays the Short `id` in the Shorts tab (first, then what was listed with it, then the feed).
 pub fn open_one(win: &Window, id: &str) {
+    // (In front already, as far as the tab is told: it needn't go on with, or ask for, a list that goes.)
+    if let Some(me) = SHORTS.with(|s| s.borrow().clone()) {
+        me.visible.set(true);
+    }
     win.select_tab("shorts");
     let Some(me) = SHORTS.with(|s| s.borrow().clone()) else { return };
     let mut list: Vec<Video> = REMEMBERED.with(|r| r.borrow().clone());
@@ -372,20 +570,29 @@ pub fn open_one(win: &Window, id: &str) {
         Some(i) => list.split_off(i),
         None => vec![Video { id: id.to_string(), short: true, ..Default::default() }],
     };
-    // Put them in front of what's there: start over with them. Removing pages moves the carousel
-    // (page-changed): not "visible" meanwhile, so that doesn't start the old Shorts.
-    me.visible.set(false);
-    while me.carousel.n_pages() > 0 {
-        let c = me.carousel.nth_page(0);
-        me.carousel.remove(&c);
-    }
-    me.pages.borrow_mut().clear();
-    me.videos.borrow_mut().clear();
-    me.current.set(None);
+    // Put them in front of what's there: start over with them (a new list still on its way is dropped).
+    me.turn.set(me.turn.get() + 1);
+    me.loading.set(false);
+    me.pull.end();
+    me.left.set(None);
+    me.empty_list();
     me.visible.set(true);
     follow(&me);
     me.add(list);
     if me.current.get().is_none() {
         me.play_at(0);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn half_an_hour_away() {
+        assert!(!too_old(None, 1000, AWAY_SECS));
+        assert!(!too_old(Some(1000), 1000 + AWAY_SECS - 1, AWAY_SECS));
+        assert!(too_old(Some(1000), 1000 + AWAY_SECS, AWAY_SECS));
+        assert!(too_old(Some(1000), 10, AWAY_SECS));
     }
 }
