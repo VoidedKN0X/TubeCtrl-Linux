@@ -68,6 +68,12 @@
     <content_attribute id="language-profanity">moderate</content_attribute>
   </content_rating>
   <releases>
+    <release version="1.1.4" date="2026-12-23">
+      <description>
+        <p>Shorts start with new ones when you open TubeCtrl again or come back after half an hour, and the ones you saw do not come first again. Before, closing the window could leave the old list in place. Swipe down on the first Short for new ones, or tap the open Shorts tab. Home, Subscriptions, channel tabs, search results and playlists refresh when you pull them down; the old list stays until the new one is there. Your library (watch history, subscriptions and playlists) is now encrypted with a key from the keyring; what you had is taken over at the first start. An older version cannot read it after that.</p>
+      </description>
+      <url type="details">https://github.com/VoidedKN0X/TubeCtrl-Linux/releases/tag/v1.1.4</url>
+    </release>
     <release version="1.1.3" date="2026-12-23">
       <description>
         <p>The app lock's settings now say correctly that your phone checks the fingerprint. "Forgot PIN?" deletes the saved pictures before it takes the lock off.</p>
