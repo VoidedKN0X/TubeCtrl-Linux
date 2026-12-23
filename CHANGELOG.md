@@ -4,6 +4,10 @@ What changed in each release of TubeCtrl for Linux, newest first. Every release 
 
 This file follows the release list in the app's AppStream metadata (`data/com.vknxworks.TubeCtrl.metainfo.xml`), which is what GNOME Software shows.
 
+## v1.1.3 (2026-12-23)
+
+The app lock's settings now say correctly that your phone checks the fingerprint. "Forgot PIN?" deletes the saved pictures before it takes the lock off.
+
 ## v1.1.2 (2026-12-23)
 
 Error messages from the player code are in Dutch, French and German. The code for signing in on another device fits the screen (it ran off it), and the French lock title wraps.
