@@ -4,6 +4,10 @@ What changed in each release of TubeCtrl for Linux, newest first. Every release 
 
 This file follows the release list in the app's AppStream metadata (`data/com.vknxworks.TubeCtrl.metainfo.xml`), which is what GNOME Software shows.
 
+## v1.1.2 (2026-12-23)
+
+Error messages from the player code are in Dutch, French and German. The code for signing in on another device fits the screen (it ran off it), and the French lock title wraps.
+
 ## v1.1.1 (2026-12-22)
 
 Home no longer stops after a few dozen videos: it was a fixed page (at most 24 recommendations, 6 from subscriptions, 8 related and 4 per Explore topic) and now goes on as you scroll. Signed in, YouTube's own Home feed continues under the page for as long as YouTube has more; signed out, where YouTube has no Home feed, it continues with more like the videos you watched last, the rest of your subscriptions' new videos and the rest of Explore, and says where that ends. Search results, channels, playlists, your account's lists and comments no longer end silently when a page fails or comes back empty: there is a Retry row, empty pages are skipped, and "That's all for now" only shows at the real end; related videos have Show more; Subscriptions (signed out) shows all the channel feeds give instead of 150. Long lists stay light: only the rows near the screen are kept (on the phone 15 to 40 rows whatever the length, memory level over 400 videos, a page arriving causes no stutter). Tapping the tab you are on goes back to the top. Tested on the phone with a local stand-in for YouTube and, signed out, with the real YouTube; not with a real account.
