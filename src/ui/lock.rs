@@ -13,11 +13,8 @@ pub use crate::data::away::expect_return;
 use crate::data::{away, library, lock, prefs};
 use crate::i18n::{f, t};
 use crate::rt;
+use crate::ui::cover::{self, own};
 use crate::ui::window::Window;
-
-thread_local! {
-    static SHOWN: Cell<bool> = const { Cell::new(false) };
-}
 
 fn timeout_ms() -> Option<i64> {
     prefs::load().lock_timeout_secs().map(|s| s * 1000)
@@ -34,12 +31,19 @@ pub fn on_background() {
     });
 }
 
+/// The window is about to come back on the screen: the lock covers it first.
+pub fn before_showing() {
+    if lock::enabled() && lock::is_open() && away::must_lock(timeout_ms()) {
+        lock_now();
+    }
+}
+
 pub fn on_foreground() {
     if lock::enabled() && lock::is_open() && away::must_lock(timeout_ms()) {
         lock_now();
     }
     away::here();
-    if lock::enabled() && !lock::is_open() && !SHOWN.with(|s| s.get()) {
+    if lock::enabled() && !lock::is_open() {
         if let Some(w) = Window::current() {
             lock_screen(&w);
         }
@@ -56,7 +60,7 @@ pub fn lock_now() {
 
 fn unlocked(win: &Window) {
     away::here();
-    SHOWN.with(|s| s.set(false));
+    cover::hide(win.widget());
     win.unlocked();
 }
 
@@ -257,7 +261,7 @@ fn watch_lockout(p: &Rc<Pad>, normal: Rc<dyn Fn() -> String>) {
 
 /// The lock screen over the whole app, until the PIN or a fingerprint unlocks it.
 pub fn lock_screen(win: &Window) {
-    if SHOWN.with(|s| s.replace(true)) {
+    if cover::shown(win.widget()) {
         return;
     }
     let p = pad(t("TubeCtrl is locked"));
@@ -353,8 +357,7 @@ pub fn lock_screen(win: &Window) {
         forgot.connect_clicked(move |_| forgot_pin(&win, &p));
     }
     watch_lockout(&p, normal.clone());
-    let page = adw::NavigationPage::builder().title(t("TubeCtrl is locked")).tag("lock").can_pop(false).child(&gtk::ScrolledWindow::builder().child(&p.root).hscrollbar_policy(gtk::PolicyType::Never).build()).build();
-    win.nav().push(&page);
+    cover::show(win.widget(), &gtk::ScrolledWindow::builder().child(&p.root).hscrollbar_policy(gtk::PolicyType::Never).build());
     p.root.grab_focus();
     // Offered straight away on every lock, once the window is on screen.
     if bio {
@@ -365,7 +368,7 @@ pub fn lock_screen(win: &Window) {
 
 fn forgot_pin(win: &Window, p: &Rc<Pad>) {
     let (win2, p) = (win.clone(), p.clone());
-    crate::ui::widgets::confirm(
+    own(|| crate::ui::widgets::confirm(
         win,
         t("Forgot your PIN?"),
         Some(t("The PIN can't be recovered. The app lock can only go together with everything it protects. On this phone, TubeCtrl erases:\n\n• your library: subscriptions and their bells, history and playlists\n• the saved sign-in to YouTube\n• cached pictures\n\nYour settings stay. You'll confirm with your phone's password first.")),
@@ -373,7 +376,7 @@ fn forgot_pin(win: &Window, p: &Rc<Pad>) {
         true,
         move || {
             let (win, p) = (win2.clone(), p.clone());
-            crate::ui::widgets::confirm(&win2, t("Erase it for good?"), Some(t("This can't be undone. TubeCtrl then opens empty, with the app lock off.")), t("Erase everything"), true, move || {
+            own(|| crate::ui::widgets::confirm(&win2, t("Erase it for good?"), Some(t("This can't be undone. TubeCtrl then opens empty, with the app lock off.")), t("Erase everything"), true, move || {
                 let (win, p) = (win.clone(), p.clone());
                 rt::spawn_local(async move {
                     // Only the phone's owner may reset it: the phone's own password, through its polkit prompt.
@@ -382,15 +385,19 @@ fn forgot_pin(win: &Window, p: &Rc<Pad>) {
                         return;
                     }
                     let off = forget_everything();
-                    SHOWN.with(|s| s.set(false));
+                    cover::hide(win.widget());
+                // What was open belonged to what is gone.
+                if let Some(d) = win.widget().visible_dialog() {
+                    d.force_close();
+                }
                     win.start();
                     if !off {
                         win.toast(t("This phone's keyring didn't answer, so the lock is still on. Try again."));
                     }
                 });
-            });
+            }));
         },
-    );
+    ));
 }
 
 /// "Forgot PIN?": whoever has the phone mustn't get your library by resetting the lock, so it

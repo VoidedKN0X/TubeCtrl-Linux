@@ -45,8 +45,8 @@ impl Window {
             .default_height(800)
             .width_request(360)
             .height_request(294)
-            .content(&overlay)
             .build();
+        crate::ui::cover::install(&win, &overlay);
         // Closing the window stops playback and quits, unless Background playback is on (then it
         // keeps playing, with the lock screen's media controls) or new-video checks keep TubeCtrl
         // running without a window (then nothing plays).
@@ -196,6 +196,8 @@ impl Window {
         CURRENT.with(|c| c.borrow().clone())
     }
     pub fn present(&self) {
+        // Locked before it's on the screen again, not once it is.
+        crate::ui::lock::before_showing();
         self.0.win.present();
     }
     pub fn widget(&self) -> &adw::ApplicationWindow {
@@ -291,9 +293,8 @@ impl Window {
 
     /// After the lock screen: the tabs again.
     pub fn unlocked(&self) {
-        if self.0.nav.find_page("home").is_some() {
-            self.0.nav.pop_to_tag("home");
-        } else {
+        // Pages that were open stay as they were.
+        if self.0.nav.find_page("home").is_none() {
             self.show_main();
         }
     }
