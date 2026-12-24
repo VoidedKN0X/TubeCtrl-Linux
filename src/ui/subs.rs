@@ -203,6 +203,11 @@ pub fn tab(win: &Window) -> gtk::Widget {
                 return;
             }
             let ids: Vec<String> = library::with(|l| l.subscriptions.iter().map(|s| s.id.clone()).collect());
+            // Nothing may be concluded while the keyring is silent (the banner above says so).
+            if ids.is_empty() && crate::ui::home::keyring_silent() {
+                set_content(&widgets::loading());
+                return;
+            }
             if ids.is_empty() {
                 set_content(&empty(&w));
                 return;
@@ -245,11 +250,12 @@ pub fn tab(win: &Window) -> gtk::Widget {
     root.append(&header);
     root.append(&content);
     load();
-    // Subscribing or unsubscribing anywhere: the list again (the cache keeps it quick).
-    let count = Rc::new(std::cell::Cell::new(library::with(|l| l.subscriptions.len())));
+    // Subscribing or unsubscribing anywhere, or the keyring answering: the list again (the cache keeps it quick).
+    let state = || (library::with(|l| l.subscriptions.len()), crate::ui::home::keyring_silent());
+    let count = Rc::new(std::cell::Cell::new(state()));
     let l3 = load.clone();
     library::watch(&root, move || {
-        let n = library::with(|l| l.subscriptions.len());
+        let n = state();
         if count.replace(n) != n {
             l3();
         }

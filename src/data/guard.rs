@@ -124,22 +124,68 @@ pub enum Secret {
     Delete,
 }
 
-/// The keyring item (application=`app_id`, kind=`kind`) read, written or deleted.
+/// One keyring request at a time: the start of the app asks for several things at once (the data
+/// key, the sign-in, the lock's state), each with an unlock of its own.
+static ONE: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+/// The keyring's password prompt was closed, or nobody answered it: it isn't brought up again until
+/// the keyring was unlocked some other way or [ask_again].
+static DECLINED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+/// How long one request may take, and how long the keyring's password prompt may stay up.
+const ANSWER_WAIT: Duration = Duration::from_secs(15);
+const PROMPT_WAIT: Duration = Duration::from_secs(120);
+
+/// You did something that needs the keyring (signing in, "Try again"): it may show its password
+/// prompt once more.
+pub fn ask_again() {
+    DECLINED.store(false, std::sync::atomic::Ordering::SeqCst);
+}
+
+/// The keyring item (application=`app_id`, kind=`kind`) read, written or deleted; one request
+/// after another.
 /// Get: Ok(Some(bytes)), or Ok(None) when the keyring answered and has no such item. Put and
 /// Delete: Ok(None) when done. Err: the keyring didn't answer or refused.
 pub async fn keyring(app_id: &str, kind: &str, what: Secret) -> Result<Option<Vec<u8>>, ()> {
+    use std::sync::atomic::Ordering::SeqCst;
+    let _one = ONE.lock().await;
     let a = attrs(app_id, kind);
-    let kr = oo7::Keyring::new().await.map_err(|_| ())?;
-    kr.unlock().await.ok();
-    match what {
-        Secret::Get => match kr.search_items(&a).await.map_err(|_| ())?.first() {
-            Some(i) => Ok(Some(i.secret().await.map_err(|_| ())?.to_vec())),
-            None => Ok(None),
-        },
-        Secret::Put { label, value } => kr.create_item(&label, &a, value, true).await.map(|_| None).map_err(|_| ()),
-        Secret::PutNew { label, value } => kr.create_item(&label, &a, value, false).await.map(|_| None).map_err(|_| ()),
-        Secret::Delete => kr.delete(&a).await.map(|_| None).map_err(|_| ()),
+    let open = async {
+        let kr = oo7::Keyring::new().await.map_err(|_| ())?;
+        let locked = kr.is_locked().await.map_err(|_| ())?;
+        Ok::<_, ()>((kr, locked))
+    };
+    let (kr, locked) = tokio::time::timeout(ANSWER_WAIT, open).await.map_err(|_| ())??;
+    if locked {
+        // Set before the prompt, so it also counts when the caller stops waiting for it.
+        if DECLINED.swap(true, SeqCst) {
+            return Err(());
+        }
+        // It may also be unlocked by another app's prompt (or the login) while this one is up.
+        let elsewhere = async {
+            loop {
+                tokio::time::sleep(Duration::from_secs(1)).await;
+                if matches!(kr.is_locked().await, Ok(false)) {
+                    break;
+                }
+            }
+        };
+        tokio::select! {
+            r = tokio::time::timeout(PROMPT_WAIT, kr.unlock()) => r.map_err(|_| ())?.map_err(|_| ())?,
+            _ = elsewhere => {}
+        }
     }
+    DECLINED.store(false, SeqCst);
+    let ask = async {
+        match what {
+            Secret::Get => match kr.search_items(&a).await.map_err(|_| ())?.first() {
+                Some(i) => Ok(Some(i.secret().await.map_err(|_| ())?.to_vec())),
+                None => Ok(None),
+            },
+            Secret::Put { label, value } => kr.create_item(&label, &a, value, true).await.map(|_| None).map_err(|_| ()),
+            Secret::PutNew { label, value } => kr.create_item(&label, &a, value, false).await.map(|_| None).map_err(|_| ()),
+            Secret::Delete => kr.delete(&a).await.map(|_| None).map_err(|_| ()),
+        }
+    };
+    tokio::time::timeout(ANSWER_WAIT, ask).await.map_err(|_| ())?
 }
 
 /// Runs a keyring call on a thread and a small runtime of its own, so it works from any thread

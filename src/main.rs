@@ -95,6 +95,8 @@ fn main() -> gtk::glib::ExitCode {
     let _ = rt::rt();
     // The library's key: asked for now, so it's there when the first screen needs it.
     data::sealed::again();
+    // The sign-in too.
+    data::account::again();
     // The app lock's state in the keyring and in the app's files are brought in line, off the start
     // path (it asks the keyring). A lock that was taken off by deleting a file comes back on.
     std::thread::spawn(|| {

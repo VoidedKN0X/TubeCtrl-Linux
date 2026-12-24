@@ -17,6 +17,18 @@ fn state_path() -> std::path::PathBuf {
     library::data_dir().join("notifier.json")
 }
 
+thread_local! {
+    /// Counts [forget]: a check that was still running then writes nothing any more.
+    static FORGOTTEN: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
+}
+
+/// Which channels had a bell and what was seen of them (Forgot PIN); the login entry goes too.
+pub fn forget() {
+    FORGOTTEN.set(FORGOTTEN.get() + 1);
+    let _ = std::fs::remove_file(state_path());
+    sync_autostart();
+}
+
 /// Any channel has its bell on.
 pub fn wanted() -> bool {
     // (A library that can't be opened yet says nothing: the login entry knows there was a bell.)
@@ -73,6 +85,7 @@ fn check() {
     if subs.is_empty() {
         return;
     }
+    let run = FORGOTTEN.get();
     crate::rt::spawn_local(async move {
         let mut seen: HashMap<String, i64> = std::fs::read(state_path()).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
         let ids: Vec<String> = subs.iter().map(|s| s.0.clone()).collect();
@@ -86,6 +99,9 @@ fn check() {
             out
         })
         .await;
+        if run != FORGOTTEN.get() {
+            return;
+        }
         let app = gio::Application::default();
         for (id, videos) in feeds {
             let newest = videos.iter().filter_map(|v| v.published_at).max().unwrap_or(0);

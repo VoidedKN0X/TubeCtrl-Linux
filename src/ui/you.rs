@@ -27,12 +27,15 @@ fn minutes(ms: i64) -> String {
     if m >= 120 { f("{a0} h", &[("a0", &(m / 60))]) } else { f("{a0} min", &[("a0", &m)]) }
 }
 
-pub fn open(win: &Window) {
-    let body = widgets::column();
-    let lib = library::get();
-    // Your YouTube account (optional).
+/// Your YouTube account (optional).
+fn account_group(win: &Window) -> gtk::Widget {
+    use crate::data::account;
+    let add_sign_in = |g: &Group| {
+        let w = win.clone();
+        g.add(&widgets::nav_row(t("Sign in with Google"), Some(t("Optional: your subscriptions, history, playlists and recommendations from your account")), Some("avatar-default-symbolic"), move || crate::ui::signin::open(&w)));
+    };
     let g = Group::new(Some(t("YouTube account")));
-    match crate::data::account::current() {
+    match account::current() {
         Some(a) => {
             let name = if a.name.is_empty() { t("Signed in").to_string() } else { a.name.clone() };
             let how = if a.kind == "oauth" { t("Signed in with a code") } else { t("Signed in with Google") };
@@ -43,12 +46,40 @@ pub fn open(win: &Window) {
             let w = win.clone();
             g.add(&widgets::button_row(t("Sign out"), None, Some("system-log-out-symbolic"), move || crate::ui::signin::sign_out(&w)));
         }
-        None => {
-            let w = win.clone();
-            g.add(&widgets::nav_row(t("Sign in with Google"), Some(t("Optional: your subscriptions, history, playlists and recommendations from your account")), Some("avatar-default-symbolic"), move || crate::ui::signin::open(&w)));
+        // Not signed out: not known yet.
+        None if account::unknown() => {
+            g.add(&widgets::button_row(t("Your sign-in can't be read now"), Some(t("This phone's keyring isn't answering. Tap to try again")), Some("dialog-password-symbolic"), crate::ui::home::try_keyring));
+            if !account::waiting() {
+                add_sign_in(&g);
+            }
         }
+        None => add_sign_in(&g),
     }
-    body.append(&g.root);
+    g.root.clone().upcast()
+}
+
+pub fn open(win: &Window) {
+    let body = widgets::column();
+    let lib = library::get();
+    let slot = gtk::Box::new(gtk::Orientation::Vertical, 0);
+    body.append(&slot);
+    let fill = {
+        let (win, slot, shown) = (win.clone(), slot.downgrade(), std::cell::RefCell::new(None));
+        move || {
+            let Some(slot) = slot.upgrade() else { return };
+            // Only when the keyring has something new to say.
+            let now = Some((crate::data::account::current(), crate::data::account::unknown()));
+            if *shown.borrow() != now {
+                shown.replace(now);
+                while let Some(c) = slot.first_child() {
+                    slot.remove(&c);
+                }
+                slot.append(&account_group(&win));
+            }
+        }
+    };
+    fill();
+    library::watch(&slot, fill);
     // The hero: how much SponsorBlock saved.
     let hero = gtk::Box::new(gtk::Orientation::Vertical, 6);
     hero.add_css_class("hero");

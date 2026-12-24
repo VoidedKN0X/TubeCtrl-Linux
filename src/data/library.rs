@@ -349,7 +349,7 @@ pub fn update(f: impl FnOnce(&mut Library)) {
         lib.tubectrl_library = 1;
         write(lib);
     });
-    changed();
+    tell();
 }
 
 /// A change the screens needn't hear about (what YouTube was told).
@@ -367,7 +367,8 @@ fn update_quiet(f: impl FnOnce(&mut Library)) {
     });
 }
 
-fn changed() {
+/// Tells the screens to look again.
+pub fn tell() {
     let list: Vec<_> = WATCHERS.with(|w| {
         let mut w = w.borrow_mut();
         w.retain(|(r, f)| r.upgrade().is_some() && f.strong_count() > 0);
@@ -661,7 +662,8 @@ pub fn wipe() {
     sealed::delete(&path());
     sealed::delete(&data_dir().join("feed.json"));
     super::seen::clear();
-    changed();
+    super::notifier::forget();
+    tell();
 }
 
 #[cfg(test)]

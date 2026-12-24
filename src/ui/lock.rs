@@ -217,6 +217,18 @@ fn lockout_text(ms: i64) -> String {
     f("Too many tries. Try again in {a0} s", &[("a0", &((ms + 999) / 1000))])
 }
 
+/// Why the PIN didn't open the lock.
+fn refused(r: lock::PinResult) -> String {
+    let left = lock::lockout_remaining();
+    if left > 0 {
+        lockout_text(left)
+    } else if r == lock::PinResult::NoKeyring {
+        t("This phone's keyring didn't answer, so the PIN couldn't be checked. Try again.").into()
+    } else {
+        t("Wrong PIN").into()
+    }
+}
+
 /// Keeps the message up to date while a wrong-PIN wait runs.
 fn watch_lockout(p: &Rc<Pad>, normal: Rc<dyn Fn() -> String>) {
     let p = p.clone();
@@ -272,8 +284,7 @@ pub fn lock_screen(win: &Window) {
                 if r == lock::PinResult::Ok {
                     unlocked(&win);
                 } else {
-                    let left = lock::lockout_remaining();
-                    p.set_message(&if left > 0 { lockout_text(left) } else { t("Wrong PIN").into() }, true);
+                    p.set_message(&refused(r), true);
                     p.shake();
                 }
             });
@@ -447,8 +458,7 @@ pub fn pin_request(win: &Window, req: Request, done: impl Fn() + 'static) {
                         let r = rt::run(async move { tokio::task::spawn_blocking(move || lock::unlock_with_pin(&e)).await.unwrap_or(lock::PinResult::Wrong) }).await;
                         busy.set(false);
                         if r != lock::PinResult::Ok {
-                            let left = lock::lockout_remaining();
-                            wrong(&if left > 0 { lockout_text(left) } else { t("Wrong PIN").into() });
+                            wrong(&refused(r));
                             return;
                         }
                         p.pin.borrow_mut().clear();

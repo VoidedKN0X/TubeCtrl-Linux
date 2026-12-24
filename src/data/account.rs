@@ -12,7 +12,8 @@
 //! does), never sees it, and never requests ads: signed-in requests are the same browse, next,
 //! like, subscription and playlist calls youtube.com makes; streams still come without ads.
 
-use std::sync::Mutex;
+use std::sync::{Condvar, Mutex, MutexGuard};
+use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
 
@@ -37,65 +38,267 @@ pub struct Account {
     pub expires_at: i64,
 }
 
-static CURRENT: Mutex<Option<Account>> = Mutex::new(None);
-static LOADED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
-
 fn now() -> i64 {
     std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0)
 }
 
-/// The signed-in account (read from the keyring the first time).
-pub fn current() -> Option<Account> {
+// ---------- What the keyring has ----------
+
+/// The account as this run knows it. "No account" is only ever what the keyring (or you) said: as
+/// long as it hasn't answered, `known` is false, and nothing is shown as signed out, written or
+/// deleted because of that.
+struct Kept {
+    account: Option<Account>,
+    known: bool,
+    /// The keyring is being asked since then.
+    since: Option<Instant>,
+    /// It didn't answer; asked again by [again].
+    failed: bool,
+    /// Somebody had to go on without knowing: they hear of it when the answer comes.
+    missed: bool,
+    /// Counts the changes made here, and up to which one the keyring has them.
+    changes: u64,
+    saved: u64,
+}
+
+static KEPT: Mutex<Kept> = Mutex::new(Kept { account: None, known: false, since: None, failed: false, missed: false, changes: 0, saved: 0 });
+static ANSWERED: Condvar = Condvar::new();
+/// One write to the keyring at a time, each with the newest.
+static SAVING: Mutex<()> = Mutex::new(());
+
+/// Nobody waits longer than this for the keyring (it may be asking for its password).
+const PATIENCE: Duration = Duration::from_secs(2);
+
+fn kept() -> MutexGuard<'static, Kept> {
+    KEPT.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+/// Says what was last known of the sign-in, for the time the keyring doesn't answer: "in" or, when
+/// signing out hasn't reached the keyring yet, "out". Never who.
+fn note_path() -> std::path::PathBuf {
+    super::library::data_dir().join("sign-in")
+}
+
+fn note(what: Option<&str>) {
+    let p = note_path();
+    if cfg!(test) || std::fs::read_to_string(&p).ok().as_deref() == what {
+        return;
+    }
+    let _ = match what {
+        Some(w) => super::guard::write_private(&p, w.as_bytes()),
+        None => std::fs::remove_file(&p),
+    };
+}
+
+fn noted(what: &str) -> bool {
+    !cfg!(test) && std::fs::read_to_string(note_path()).is_ok_and(|n| n == what)
+}
+
+/// Asks the keyring for the account, on a thread, unless it is known, on its way or refused.
+fn ask() -> MutexGuard<'static, Kept> {
+    let mut k = kept();
+    // (Unit tests never touch the keyring.)
+    if cfg!(test) {
+        k.known = true;
+    }
     // Test builds only: TUBECTRL_TEST_ACCOUNT="NAME=value; …" signs a made-up account in (for a
     // local stand-in of YouTube), without the keyring. Release builds have no such hook.
     #[cfg(feature = "testhooks")]
-    if crate::test_mode() && !LOADED.load(std::sync::atomic::Ordering::SeqCst) {
+    if crate::test_mode() && !k.known {
         if let Ok(c) = crate::hook!("TUBECTRL_TEST_ACCOUNT") {
             let cookies = c.split(';').filter_map(|p| p.trim().split_once('=').map(|(n, v)| (n.trim().to_string(), v.trim().to_string()))).collect();
-            LOADED.store(true, std::sync::atomic::Ordering::SeqCst);
-            if let Ok(mut cur) = CURRENT.lock() {
-                *cur = Some(Account { kind: "cookies".into(), name: "Test account".into(), handle: "@test".into(), cookies, ..Default::default() });
+            k.account = Some(Account { kind: "cookies".into(), name: "Test account".into(), handle: "@test".into(), cookies, ..Default::default() });
+            k.known = true;
+        }
+    }
+    if !k.known && k.since.is_none() && !k.failed {
+        k.since = Some(Instant::now());
+        std::thread::spawn(fetch);
+    }
+    k
+}
+
+fn fetch() {
+    // Signed out in a run that couldn't reach the keyring any more: that still counts.
+    let out = noted("out");
+    let answer = if out { Ok(None) } else { keys::get_text(keys::ACCOUNT) };
+    let mut k = kept();
+    k.since = None;
+    if !k.known {
+        match answer {
+            Ok(t) => {
+                k.account = t.and_then(|t| serde_json::from_str::<Account>(&t).ok()).filter(|a| a.is_valid());
+                k.known = true;
+                k.changes += out as u64;
+                if !out {
+                    note(k.account.is_some().then_some("in"));
+                }
             }
+            Err(()) => k.failed = true,
         }
     }
-    // (Unit tests never touch the keyring.)
-    if !cfg!(test) && !LOADED.swap(true, std::sync::atomic::Ordering::SeqCst) {
-        let a = keys::get_text(keys::ACCOUNT).and_then(|t| serde_json::from_str::<Account>(&t).ok()).filter(|a| a.is_valid());
-        if let Ok(mut c) = CURRENT.lock() {
-            *c = a;
-        }
+    let (late, account, known) = (k.missed, k.account.is_some(), k.known);
+    // (Still unknown: whoever missed it keeps waiting.)
+    k.missed = late && !known;
+    drop(k);
+    ANSWERED.notify_all();
+    if out {
+        save();
     }
-    CURRENT.lock().ok().and_then(|c| c.clone())
+    if late || !known {
+        gtk::glib::MainContext::default().invoke(move || {
+            if known && account {
+                if let Some(w) = crate::ui::window::Window::current() {
+                    w.account_arrived();
+                }
+            }
+            super::library::tell();
+            if !known {
+                retry_later();
+            }
+        });
+    }
+}
+
+/// Asks the keyring ahead of time (the start of the app), without waiting; after no answer, again.
+pub fn again() {
+    if cfg!(test) {
+        return;
+    }
+    kept().failed = false;
+    let k = ask();
+    // A change the keyring didn't take before.
+    if k.known && k.saved != k.changes {
+        std::thread::spawn(save);
+    }
+}
+
+/// A keyring that didn't answer is asked again by itself: after 5 seconds, then ever less often, up
+/// to every minute (and no further when nobody was signed in). It isn't made to ask for its
+/// password each time: guard.rs.
+fn retry_later() {
+    thread_local! {
+        static WAIT: std::cell::Cell<u32> = const { std::cell::Cell::new(5) };
+        static SET: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    }
+    let wait = WAIT.get();
+    if SET.get() || (wait >= 60 && !noted("in")) {
+        return;
+    }
+    SET.set(true);
+    WAIT.set((wait * 2).min(60));
+    gtk::glib::timeout_add_seconds_local_once(wait, || {
+        SET.set(false);
+        super::library::try_again();
+        again();
+    });
+}
+
+/// Whether the keyring has yet to say who is signed in (you may well be).
+pub fn unknown() -> bool {
+    !ask().known
+}
+
+/// [unknown], and you were signed in the last time it did say.
+pub fn waiting() -> bool {
+    unknown() && noted("in")
+}
+
+/// The signed-in account. None: not signed in, or [unknown].
+pub fn current() -> Option<Account> {
+    let mut k = ask();
+    loop {
+        if k.known {
+            return k.account.clone();
+        }
+        let left = k.since.and_then(|s| PATIENCE.checked_sub(s.elapsed())).filter(|l| !l.is_zero());
+        let Some(left) = left else {
+            k.missed = true;
+            return None;
+        };
+        k = ANSWERED.wait_timeout(k, left).unwrap_or_else(|e| e.into_inner()).0;
+    }
 }
 
 pub fn signed_in() -> bool {
     current().is_some()
 }
 
-/// Saves `a` in the keyring and uses it from now on.
-pub fn set(a: Account) -> bool {
-    let ok = cfg!(test) || keys::put_text(keys::ACCOUNT, serde_json::to_string(&a).unwrap_or_default());
-    LOADED.store(true, std::sync::atomic::Ordering::SeqCst);
-    if let Ok(mut c) = CURRENT.lock() {
-        *c = Some(a);
+/// Brings the keyring in line with what is known here (nothing, when nothing is). Blocks.
+fn save() -> bool {
+    let _one = SAVING.lock().unwrap_or_else(|e| e.into_inner());
+    let (account, n) = {
+        let k = kept();
+        if !k.known {
+            return false;
+        }
+        if k.saved == k.changes {
+            return true;
+        }
+        (k.account.clone(), k.changes)
+    };
+    let ok = match &account {
+        _ if cfg!(test) => true,
+        Some(a) => {
+            // (First: a new sign-in must never be taken for the one you signed out of.)
+            note(Some("in"));
+            keys::put_text(keys::ACCOUNT, serde_json::to_string(a).unwrap_or_default())
+        }
+        None => {
+            let gone = keys::delete_text(keys::ACCOUNT);
+            note((!gone).then_some("out"));
+            gone
+        }
+    };
+    if ok {
+        kept().saved = n;
     }
     ok
 }
 
+/// Saves `a` in the keyring and uses it from now on.
+pub fn set(a: Account) -> bool {
+    {
+        let mut k = kept();
+        k.account = Some(a);
+        k.known = true;
+        k.changes += 1;
+    }
+    super::guard::ask_again();
+    save()
+}
+
 /// Updates the account in memory and in the keyring (rotated cookies, a new token, the name).
 pub fn update(f: impl FnOnce(&mut Account)) {
-    let Some(mut a) = current() else { return };
-    f(&mut a);
-    set(a);
+    {
+        let mut k = ask();
+        // On the newest, and all of it under one lock: two answers at once each keep their cookies.
+        let Some(a) = k.account.as_mut() else { return };
+        let before = a.clone();
+        f(a);
+        if *a == before {
+            return;
+        }
+        k.changes += 1;
+    }
+    save();
 }
 
 /// Signs out: forgets the cookies or tokens here and in the keyring (and asks Google to revoke a
-/// TV token).
+/// TV token). When the keyring doesn't answer now, it's deleted there as soon as it does.
 pub fn sign_out() {
-    let a = current();
-    keys::delete(keys::ACCOUNT);
-    if let Ok(mut c) = CURRENT.lock() {
-        *c = None;
+    let a = {
+        let mut k = kept();
+        k.known = true;
+        k.changes += 1;
+        k.account.take()
+    };
+    note(Some("out"));
+    super::guard::ask_again();
+    if cfg!(test) {
+        save();
+    } else {
+        std::thread::spawn(save);
     }
     if let Some(a) = a.filter(|a| a.kind == "oauth" && !a.refresh_token.is_empty()) {
         crate::rt::rt().spawn(async move {

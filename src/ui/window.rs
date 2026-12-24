@@ -95,6 +95,7 @@ impl Window {
         win.connect_is_active_notify(|w| {
             if w.is_active() {
                 crate::data::library::try_again();
+                crate::data::account::again();
             }
             crate::ui::shorts::window_active(w.is_active() && !w.is_suspended());
         });
@@ -297,7 +298,30 @@ impl Window {
         }
     }
 
+    /// The keyring was late with the sign-in: the tabs are made again with it, under whatever is
+    /// open on top of them.
+    pub fn account_arrived(&self) {
+        let nav = &self.0.nav;
+        let mut pages: Vec<adw::NavigationPage> = nav.navigation_stack().iter::<adw::NavigationPage>().flatten().collect();
+        let Some(home) = pages.iter_mut().find(|p| p.tag().as_deref() == Some("home")) else { return };
+        let tab = self.0.tabs.borrow().as_ref().and_then(|s| s.visible_child_name());
+        self.ask_channels();
+        self.set_tabs(None);
+        *home = crate::ui::home::page(self);
+        nav.replace(&pages);
+        let tabs = self.0.tabs.borrow().clone();
+        if let (Some(s), Some(tab)) = (tabs, tab) {
+            s.set_visible_child_name(&tab);
+        }
+    }
+
     pub fn show_main(&self) {
+        self.ask_channels();
+        self.set_tabs(None);
+        self.0.nav.replace(&[crate::ui::home::page(self)]);
+    }
+
+    fn ask_channels(&self) {
         // Signed in: which channels you follow, for the Subscribe buttons.
         if crate::data::account::signed_in() {
             crate::rt::spawn_local(async {
@@ -306,8 +330,6 @@ impl Window {
                 }
             });
         }
-        self.set_tabs(None);
-        self.0.nav.replace(&[crate::ui::home::page(self)]);
     }
 }
 

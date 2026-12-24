@@ -81,6 +81,35 @@ fn tab_bar(stack: &adw::ViewStack, tabs: &[(&'static str, &'static str, &'static
     bar
 }
 
+/// The library or the sign-in can't be read right now: nothing may be concluded from them being empty.
+pub fn keyring_silent() -> bool {
+    crate::data::library::locked() || crate::data::account::waiting()
+}
+
+/// Shown while the keyring doesn't answer: what is missing below isn't gone.
+fn keyring_banner() -> adw::Banner {
+    let b = adw::Banner::builder().title(t("This phone's keyring isn't answering. Your sign-in and library are safe and come back when it does.")).button_label(t("Try again")).build();
+    let show = {
+        let b = b.downgrade();
+        move || {
+            if let Some(b) = b.upgrade() {
+                b.set_revealed(keyring_silent());
+            }
+        }
+    };
+    show();
+    crate::data::library::watch(&b, show);
+    b.connect_button_clicked(|_| try_keyring());
+    b
+}
+
+/// "Try again": also shows the keyring's password prompt again, if it's locked.
+pub fn try_keyring() {
+    crate::data::guard::ask_again();
+    crate::data::library::try_again();
+    crate::data::account::again();
+}
+
 pub fn page(win: &Window) -> adw::NavigationPage {
     let stack = adw::ViewStack::new();
     let tabs: [(&'static str, &'static str, &'static str); 4] = [
@@ -102,6 +131,7 @@ pub fn page(win: &Window) -> adw::NavigationPage {
         // The Shorts tab is all picture: no header there.
         if name != "shorts" {
             tv.add_top_bar(&h);
+            tv.add_top_bar(&keyring_banner());
         }
         tv.set_content(Some(&content));
         stack.add_titled_with_icon(&tv, Some(name), title, icon);
