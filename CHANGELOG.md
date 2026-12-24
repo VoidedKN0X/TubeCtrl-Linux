@@ -4,6 +4,10 @@ What changed in each release of TubeCtrl for Linux, newest first. Every release 
 
 This file follows the release list in the app's AppStream metadata (`data/com.vknxworks.TubeCtrl.metainfo.xml`), which is what GNOME Software shows.
 
+## v1.1.5 (2026-12-24)
+
+When the phone's keyring doesn't answer at the start, TubeCtrl no longer treats you as signed out: it says so, tries again by itself, and your account and library come back when the keyring answers. Renewed sign-in cookies are all kept. A PIN that couldn't be checked is no longer called wrong and doesn't count.
+
 ## v1.1.4 (2026-12-23)
 
 Shorts start with new ones when you open TubeCtrl again or come back after half an hour, and the ones you saw do not come first again. Before, closing the window could leave the old list in place. Swipe down on the first Short for new ones, or tap the open Shorts tab. Home, Subscriptions, channel tabs, search results and playlists refresh when you pull them down; the old list stays until the new one is there. Your library (watch history, subscriptions and playlists) is now encrypted with a key from the keyring; what you had is taken over at the first start. An older version cannot read it after that.
