@@ -4,6 +4,10 @@ What changed in each release of TubeCtrl for Linux, newest first. Every release 
 
 This file follows the release list in the app's AppStream metadata (`data/com.vknxworks.TubeCtrl.metainfo.xml`), which is what GNOME Software shows.
 
+## v1.1.6 (2026-12-24)
+
+"Forgot PIN?" says exactly what is erased and asks twice, after your phone's password. After wrong PINs, a wait that is over no longer starts again when you open TubeCtrl again.
+
 ## v1.1.5 (2026-12-24)
 
 When the phone's keyring doesn't answer at the start, TubeCtrl no longer treats you as signed out: it says so, tries again by itself, and your account and library come back when the keyring answers. Renewed sign-in cookies are all kept. A PIN that couldn't be checked is no longer called wrong and doesn't count.
