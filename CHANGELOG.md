@@ -4,6 +4,10 @@ What changed in each release of TubeCtrl for Linux, newest first. Every release 
 
 This file follows the release list in the app's AppStream metadata (`data/com.vknxworks.TubeCtrl.metainfo.xml`), which is what GNOME Software shows.
 
+## v1.1.7 (2026-12-24)
+
+The three dots on a video open its menu again; they opened the video instead. A stream that can't be played says so in plain words. With the app lock on "As soon as you leave", opening a menu or a list no longer counts as leaving. Long explanations in the settings show whole, and the line under a video's title isn't bold any more.
+
 ## v1.1.6 (2026-12-24)
 
 "Forgot PIN?" says exactly what is erased and asks twice, after your phone's password. After wrong PINs, a wait that is over no longer starts again when you open TubeCtrl again.

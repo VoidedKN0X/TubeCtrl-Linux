@@ -68,6 +68,12 @@
     <content_attribute id="language-profanity">moderate</content_attribute>
   </content_rating>
   <releases>
+    <release version="1.1.7" date="2026-12-24">
+      <description>
+        <p>The three dots on a video open its menu again; they opened the video instead. A stream that can't be played says so in plain words. With the app lock on "As soon as you leave", opening a menu or a list no longer counts as leaving. Long explanations in the settings show whole, and the line under a video's title isn't bold any more.</p>
+      </description>
+      <url type="details">https://github.com/VoidedKN0X/TubeCtrl-Linux/releases/tag/v1.1.7</url>
+    </release>
     <release version="1.1.6" date="2026-12-24">
       <description>
         <p>"Forgot PIN?" says exactly what is erased and asks twice, after your phone's password. After wrong PINs, a wait that is over no longer starts again when you open TubeCtrl again.</p>
