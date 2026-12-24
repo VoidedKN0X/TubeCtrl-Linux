@@ -389,23 +389,26 @@ fn forgot_pin(win: &Window, p: &Rc<Pad>) {
     crate::ui::widgets::confirm(
         win,
         t("Forgot your PIN?"),
-        Some(t("The PIN can't be recovered. TubeCtrl will turn the lock off and delete your library (subscriptions and their bells, history, playlists) and cached pictures on this phone, and sign out of YouTube. You'll confirm with your phone's password first.")),
-        t("Delete and reset"),
+        Some(t("The PIN can't be recovered. The app lock can only go together with everything it protects. On this phone, TubeCtrl erases:\n\n• your library: subscriptions and their bells, history and playlists\n• the saved sign-in to YouTube\n• cached pictures\n\nYour settings stay. You'll confirm with your phone's password first.")),
+        t("Continue"),
         true,
         move || {
             let (win, p) = (win2.clone(), p.clone());
-            rt::spawn_local(async move {
-                // Only the phone's owner may reset it: the phone's own password, through its polkit prompt.
-                if !crate::data::guard::phone_password().await {
-                    p.set_message(t("Couldn't show the screen lock prompt"), true);
-                    return;
-                }
-                let off = forget_everything();
-                SHOWN.with(|s| s.set(false));
-                win.start();
-                if !off {
-                    win.toast(t("This phone's keyring didn't answer, so the lock is still on. Try again."));
-                }
+            crate::ui::widgets::confirm(&win2, t("Erase it for good?"), Some(t("This can't be undone. TubeCtrl then opens empty, with the app lock off.")), t("Erase everything"), true, move || {
+                let (win, p) = (win.clone(), p.clone());
+                rt::spawn_local(async move {
+                    // Only the phone's owner may reset it: the phone's own password, through its polkit prompt.
+                    if !crate::data::guard::phone_password().await {
+                        p.set_message(t("Couldn't confirm it's you"), true);
+                        return;
+                    }
+                    let off = forget_everything();
+                    SHOWN.with(|s| s.set(false));
+                    win.start();
+                    if !off {
+                        win.toast(t("This phone's keyring didn't answer, so the lock is still on. Try again."));
+                    }
+                });
             });
         },
     );

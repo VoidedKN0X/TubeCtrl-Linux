@@ -97,7 +97,6 @@
 "Couldn't save the file": "Kon het bestand niet opslaan",
 "Couldn't search": "Zoeken lukte niet",
 "Couldn't set up fingerprint unlock": "Kon ontgrendelen met vingerafdruk niet instellen",
-"Couldn't show the screen lock prompt": "Kon de schermvergrendeling niet tonen",
 "Couldn't start {a0}": "Kan {a0} niet starten",
 "Couldn't unlock with your fingerprint. Use your PIN.": "Ontgrendelen met je vingerafdruk lukte niet. Gebruik je pincode.",
 "Count skips": "Overslagen tellen",
@@ -111,7 +110,6 @@
 "Decoded in software": "Gedecodeerd in software",
 "Default speed": "Standaardsnelheid",
 "Delete": "Verwijderen",
-"Delete and reset": "Verwijderen en resetten",
 "Delete playlist": "Afspeellijst verwijderen",
 "Delete this playlist?": "Deze afspeellijst verwijderen?",
 "Description": "Beschrijving",
@@ -586,5 +584,10 @@
 "The player code couldn't be solved: {a0}": "De spelercode kon niet worden opgelost: {a0}",
 "The player code failed: {a0}": "De spelercode is mislukt: {a0}",
 "YouTube's player code didn't download (HTTP {a0})": "De spelercode van YouTube is niet gedownload (HTTP {a0})",
-"The PIN can't be recovered. TubeCtrl will turn the lock off and delete your library (subscriptions and their bells, history, playlists) and cached pictures on this phone, and sign out of YouTube. You'll confirm with your phone's password first.": "De pincode kan niet worden hersteld. TubeCtrl zet de vergrendeling uit, verwijdert je bibliotheek (abonnementen en hun belletjes, geschiedenis, afspeellijsten) en opgeslagen afbeeldingen op deze telefoon, en meldt je af bij YouTube. Je bevestigt eerst met het wachtwoord van je telefoon."
+"Continue": "Doorgaan",
+"Erase it for good?": "Definitief wissen?",
+"Erase everything": "Alles wissen",
+"Couldn't confirm it's you": "Kon niet bevestigen dat jij het bent",
+"This can't be undone. TubeCtrl then opens empty, with the app lock off.": "Dit kan niet ongedaan gemaakt worden. TubeCtrl opent daarna leeg, met de app-vergrendeling uit.",
+"The PIN can't be recovered. The app lock can only go together with everything it protects. On this phone, TubeCtrl erases:\n\n• your library: subscriptions and their bells, history and playlists\n• the saved sign-in to YouTube\n• cached pictures\n\nYour settings stay. You'll confirm with your phone's password first.": "De pincode kan niet worden hersteld. De app-vergrendeling kan alleen weg samen met alles wat ze beschermt. Op deze telefoon wist TubeCtrl:\n\n• je bibliotheek: abonnementen en hun belletjes, geschiedenis en afspeellijsten\n• de bewaarde aanmelding bij YouTube\n• opgeslagen afbeeldingen\n\nJe instellingen blijven. Je bevestigt eerst met het wachtwoord van je telefoon."
 }

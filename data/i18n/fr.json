@@ -97,7 +97,6 @@
 "Couldn't save the file": "Impossible d'enregistrer le fichier",
 "Couldn't search": "La recherche a échoué",
 "Couldn't set up fingerprint unlock": "Impossible de configurer le déverrouillage par empreinte",
-"Couldn't show the screen lock prompt": "Impossible d'afficher le verrouillage de l'écran",
 "Couldn't start {a0}": "Impossible de démarrer {a0}",
 "Couldn't unlock with your fingerprint. Use your PIN.": "Impossible de déverrouiller avec votre empreinte. Utilisez votre code.",
 "Count skips": "Compter les segments ignorés",
@@ -111,7 +110,6 @@
 "Decoded in software": "Décodée par logiciel",
 "Default speed": "Vitesse par défaut",
 "Delete": "Supprimer",
-"Delete and reset": "Supprimer et réinitialiser",
 "Delete playlist": "Supprimer la playlist",
 "Delete this playlist?": "Supprimer cette playlist ?",
 "Description": "Description",
@@ -586,5 +584,10 @@
 "The player code couldn't be solved: {a0}": "Le code du lecteur n'a pas pu être résolu : {a0}",
 "The player code failed: {a0}": "Le code du lecteur a échoué : {a0}",
 "YouTube's player code didn't download (HTTP {a0})": "Le code du lecteur de YouTube n'a pas été téléchargé (HTTP {a0})",
-"The PIN can't be recovered. TubeCtrl will turn the lock off and delete your library (subscriptions and their bells, history, playlists) and cached pictures on this phone, and sign out of YouTube. You'll confirm with your phone's password first.": "Le code ne peut pas être récupéré. TubeCtrl désactivera le verrouillage, supprimera votre bibliothèque (abonnements et leurs cloches, historique, playlists) et les images en cache sur ce téléphone, et vous déconnectera de YouTube. Vous confirmerez d'abord avec le mot de passe de votre téléphone."
+"Continue": "Continuer",
+"Erase it for good?": "Effacer définitivement ?",
+"Erase everything": "Tout effacer",
+"Couldn't confirm it's you": "Impossible de confirmer qu'il s'agit de vous",
+"This can't be undone. TubeCtrl then opens empty, with the app lock off.": "C'est irréversible. TubeCtrl s'ouvre ensuite vide, sans verrouillage de l'app.",
+"The PIN can't be recovered. The app lock can only go together with everything it protects. On this phone, TubeCtrl erases:\n\n• your library: subscriptions and their bells, history and playlists\n• the saved sign-in to YouTube\n• cached pictures\n\nYour settings stay. You'll confirm with your phone's password first.": "Le code PIN ne peut pas être récupéré. Le verrouillage de l'app ne peut disparaître qu'avec tout ce qu'il protège. Sur ce téléphone, TubeCtrl efface :\n\n• votre bibliothèque : abonnements et leurs cloches, historique et playlists\n• la connexion à YouTube enregistrée\n• les images en cache\n\nVos réglages restent. Vous confirmerez d'abord avec le mot de passe de votre téléphone."
 }
