@@ -214,9 +214,14 @@ fn ask() -> std::sync::MutexGuard<'static, Asked> {
             (s.key, s.since, s.failed) = (k, None, k.is_none());
             drop(s);
             ANSWERED.notify_all();
-            if k.is_some() {
-                gtk::glib::MainContext::default().invoke(super::library::unlocked);
-            }
+            gtk::glib::MainContext::default().invoke(move || {
+                if k.is_some() {
+                    super::library::unlocked();
+                } else {
+                    super::library::tell();
+                    super::account::retry_later();
+                }
+            });
         });
     }
     s

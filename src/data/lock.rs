@@ -231,6 +231,9 @@ pub enum PinResult {
     LockedOut,
     /// The keyring didn't answer, so the PIN wasn't checked (and the try isn't counted).
     NoKeyring,
+    /// The keyring answered and no longer has the key that goes with the PIN, or lock.json was
+    /// deleted (see [reconcile]): no PIN can open the lock any more. Not a wrong PIN, and not counted.
+    KeyGone,
 }
 
 /// Checks `pin` (slow on purpose; call it off the main thread). Every try is counted before it's checked.
@@ -238,13 +241,17 @@ pub fn unlock_with_pin(pin: &str) -> PinResult {
     if lockout_remaining() > 0 {
         return PinResult::LockedOut;
     }
-    let Ok(pepper) = keys::get(keys::LOCK_PEPPER, false) else { return PinResult::NoKeyring };
     let mut s = load();
+    let (Some(salt), Some(wrapped)) = (keys::unb64(&s.pin_salt), keys::unb64(&s.pin_wrapped).filter(|w| !w.is_empty())) else { return PinResult::KeyGone };
+    let pepper = match keys::get(keys::LOCK_PEPPER, false) {
+        Ok(Some(p)) => p,
+        Ok(None) => return PinResult::KeyGone,
+        Err(()) => return PinResult::NoKeyring,
+    };
     s.failed += 1;
     let fails = s.failed;
     store(&s);
-    let (Some(salt), Some(wrapped)) = (keys::unb64(&s.pin_salt), keys::unb64(&s.pin_wrapped)) else { return PinResult::Wrong };
-    let key = pepper.and_then(|p| derive_kek(pin, &salt, &p)).and_then(|kek| keys::open(&kek, &wrapped));
+    let key = derive_kek(pin, &salt, &pepper).and_then(|kek| keys::open(&kek, &wrapped));
     let Some(key) = key.filter(|k| k.len() == 32) else {
         if fails >= MAX_TRIES {
             // 30 s, doubling for every further batch of wrong PINs, capped at 15 minutes.
@@ -357,14 +364,19 @@ pub fn close() {
     }
 }
 
-/// Turns the lock off and forgets every key. Unseal what you need first.
-pub fn disable() {
+/// Turns the lock off and forgets every key. Unseal what you need first. False: the keyring
+/// didn't answer and the lock is still on.
+#[must_use]
+pub fn disable() -> bool {
+    if !guard::mark_clear(crate::app_id()) {
+        return false;
+    }
     close();
     keys::delete(keys::LOCK_BIOMETRIC);
     keys::delete(keys::LOCK_PEPPER);
     let _ = std::fs::remove_file(path());
-    guard::mark_clear(crate::app_id());
     MARKED.store(false, std::sync::atomic::Ordering::SeqCst);
+    true
 }
 
 

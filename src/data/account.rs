@@ -176,13 +176,17 @@ pub fn again() {
 /// A keyring that didn't answer is asked again by itself: after 5 seconds, then ever less often, up
 /// to every minute (and no further when nobody was signed in). It isn't made to ask for its
 /// password each time: guard.rs.
-fn retry_later() {
+pub(super) fn retry_later() {
     thread_local! {
         static WAIT: std::cell::Cell<u32> = const { std::cell::Cell::new(5) };
         static SET: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     }
+    // Tests of "Try again" by hand: TUBECTRL_TEST_NO_RETRY=1.
+    if crate::hook!("TUBECTRL_TEST_NO_RETRY").is_ok() {
+        return;
+    }
     let wait = WAIT.get();
-    if SET.get() || (wait >= 60 && !noted("in")) {
+    if SET.get() || (wait >= 60 && !noted("in") && !super::library::locked()) {
         return;
     }
     SET.set(true);

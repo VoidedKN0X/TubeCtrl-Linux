@@ -1,4 +1,7 @@
 {
+"This phone's keyring didn't answer, so the lock is still on. Try again.": "De sleutelbos van deze telefoon antwoordde niet, dus de vergrendeling staat nog aan. Probeer het opnieuw.",
+"Your library can't be read now": "Je bibliotheek kan nu niet worden gelezen",
+"What this phone kept to check your PIN with is gone, so no PIN can be checked. Your PIN isn't wrong. \"Forgot PIN?\" starts over.": "Wat deze telefoon bewaarde om je pincode mee te controleren is weg, dus geen enkele pincode kan nog worden gecontroleerd. Je pincode is niet fout. Met \"Pincode vergeten?\" begin je opnieuw.",
 "\"Because you watched\" on Home": "\"Omdat je ... hebt bekeken\" op Start",
 "\"Like and subscribe\" and similar reminders": "\"Like en abonneer\" en vergelijkbare herinneringen",
 "\"On YouTube too\" stops your YouTube account from recording what you watch, on all your devices, until you turn it back on.": "Met \"Ook op YouTube\" houdt je YouTube-account niet meer bij wat je bekijkt, op al je apparaten, tot je het weer aanzet.",
@@ -415,7 +418,6 @@
 "That's all for now": "Dat is alles voor nu",
 "That's all for now. Signed out, YouTube has no Home feed of its own: these were videos like the ones you watched, the newest from your subscriptions and Explore. Refresh for new ones, or search.": "Dat is alles voor nu. Zonder account heeft YouTube geen eigen startfeed: dit waren video's zoals die je bekeek, het nieuwste van je abonnementen en Verkennen. Vernieuw voor nieuwe, of zoek.",
 "That's all: YouTube's channel feeds list only each channel's newest videos. Open a channel for its older ones.": "Dat is alles: de kanaalfeeds van YouTube bevatten alleen de nieuwste video's van elk kanaal. Open een kanaal voor de oudere.",
-"The PIN can't be recovered. TubeCtrl will turn the lock off and delete your library (subscriptions, history, playlists) and cached pictures on this phone, and sign out of YouTube. If your phone has a fingerprint, you'll confirm with it first.": "De pincode kan niet worden hersteld. TubeCtrl zet de vergrendeling uit, verwijdert je bibliotheek (abonnementen, geschiedenis, afspeellijsten) en opgeslagen afbeeldingen op deze telefoon, en meldt je af bij YouTube. Heeft je telefoon een vingerafdruk, dan bevestig je eerst daarmee.",
 "The PINs didn't match. Start again.": "De pincodes kwamen niet overeen. Begin opnieuw.",
 "The address of a Piped API or Invidious instance you trust, asked for a video's streams only when YouTube itself fails. Leave empty for none.": "Het adres van een Piped-API- of Invidious-instantie die je vertrouwt, alleen gevraagd om de streams van een video als YouTube zelf faalt. Laat leeg voor geen.",
 "The bell checks the channel for new videos and tells you, also with TubeCtrl closed (Settings → Notifications).": "De bel controleert het kanaal op nieuwe video's en laat het je weten, ook als TubeCtrl gesloten is (Instellingen → Meldingen).",
@@ -583,5 +585,6 @@
 "The player code couldn't be solved: no answer": "De spelercode kon niet worden opgelost: geen antwoord",
 "The player code couldn't be solved: {a0}": "De spelercode kon niet worden opgelost: {a0}",
 "The player code failed: {a0}": "De spelercode is mislukt: {a0}",
-"YouTube's player code didn't download (HTTP {a0})": "De spelercode van YouTube is niet gedownload (HTTP {a0})"
+"YouTube's player code didn't download (HTTP {a0})": "De spelercode van YouTube is niet gedownload (HTTP {a0})",
+"The PIN can't be recovered. TubeCtrl will turn the lock off and delete your library (subscriptions and their bells, history, playlists) and cached pictures on this phone, and sign out of YouTube. You'll confirm with your phone's password first.": "De pincode kan niet worden hersteld. TubeCtrl zet de vergrendeling uit, verwijdert je bibliotheek (abonnementen en hun belletjes, geschiedenis, afspeellijsten) en opgeslagen afbeeldingen op deze telefoon, en meldt je af bij YouTube. Je bevestigt eerst met het wachtwoord van je telefoon."
 }

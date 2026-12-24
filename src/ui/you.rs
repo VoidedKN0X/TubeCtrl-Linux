@@ -58,28 +58,17 @@ fn account_group(win: &Window) -> gtk::Widget {
     g.root.clone().upcast()
 }
 
-pub fn open(win: &Window) {
-    let body = widgets::column();
+/// What depends on the account and the library: the account, the numbers and your lists.
+fn fill_top(win: &Window, body: &gtk::Box) {
     let lib = library::get();
-    let slot = gtk::Box::new(gtk::Orientation::Vertical, 0);
-    body.append(&slot);
-    let fill = {
-        let (win, slot, shown) = (win.clone(), slot.downgrade(), std::cell::RefCell::new(None));
-        move || {
-            let Some(slot) = slot.upgrade() else { return };
-            // Only when the keyring has something new to say.
-            let now = Some((crate::data::account::current(), crate::data::account::unknown()));
-            if *shown.borrow() != now {
-                shown.replace(now);
-                while let Some(c) = slot.first_child() {
-                    slot.remove(&c);
-                }
-                slot.append(&account_group(&win));
-            }
-        }
-    };
-    fill();
-    library::watch(&slot, fill);
+    body.append(&account_group(win));
+    let locked = library::locked();
+    if locked {
+        // Nothing may look like "none" while it can't be read.
+        let g = Group::new(None);
+        g.add(&widgets::button_row(t("Your library can't be read now"), Some(t("This phone's keyring isn't answering. Tap to try again")), Some("dialog-password-symbolic"), crate::ui::home::try_keyring));
+        body.append(&g.root);
+    }
     // The hero: how much SponsorBlock saved.
     let hero = gtk::Box::new(gtk::Orientation::Vertical, 6);
     hero.add_css_class("hero");
@@ -89,6 +78,7 @@ pub fn open(win: &Window) {
     hero.append(&gtk::Label::builder().label(t("Time SponsorBlock saved you")).xalign(0.0).wrap(true).css_classes(["hero-label"]).build());
     hero.append(&gtk::Label::builder().label(minutes(lib.stats.sb_saved_ms)).xalign(0.0).css_classes(["big-number", "numeric"]).build());
     hero.append(&gtk::Label::builder().label(p("{n} segment skipped", "{n} segments skipped", lib.stats.sb_skips as i64, &[])).xalign(0.0).css_classes(["hero-sub"]).build());
+    hero.set_visible(!locked);
     body.append(&hero);
     let stats = gtk::Box::new(gtk::Orientation::Horizontal, 12);
     stats.add_css_class("ctrl-card");
@@ -98,16 +88,42 @@ pub fn open(win: &Window) {
     stats.append(&stat(&lib.history.len().to_string(), t("Videos watched")));
     stats.append(&stat(&lib.subscriptions.len().to_string(), t("Subscriptions")));
     stats.append(&stat(&lib.playlists.len().to_string(), t("Playlists")));
+    stats.set_visible(!locked);
     body.append(&stats);
 
     let g = Group::new(Some(t("Your stuff"))).with_footer(t("Everything here stays on this phone. Only when you sign in does YouTube see your account; TubeCtrl itself sends nothing about you anywhere."));
     let w = win.clone();
     g.add(&widgets::nav_row(t("History"), None, Some("document-open-recent-symbolic"), move || crate::ui::library::open_history(&w)));
     let w = win.clone();
-    g.add(&widgets::nav_row(t("Watch later"), Some(&p("{n} video", "{n} videos", lib.watch_later.len() as i64, &[])), Some("preferences-system-time-symbolic"), move || crate::ui::library::open_watch_later(&w)));
+    g.add(&widgets::nav_row(t("Watch later"), (!locked).then(|| p("{n} video", "{n} videos", lib.watch_later.len() as i64, &[])).as_deref(), Some("preferences-system-time-symbolic"), move || crate::ui::library::open_watch_later(&w)));
     let w = win.clone();
     g.add(&widgets::nav_row(t("Subscriptions"), None, Some("tube-subscriptions-symbolic"), move || crate::ui::subs::manage(&w)));
     body.append(&g.root);
+}
+
+pub fn open(win: &Window) {
+    let body = widgets::column();
+    let slot = gtk::Box::new(gtk::Orientation::Vertical, 0);
+    body.append(&slot);
+    let fill = {
+        let (win, slot, shown) = (win.clone(), slot.downgrade(), std::cell::RefCell::new(None));
+        move || {
+            use crate::data::account;
+            let Some(slot) = slot.upgrade() else { return };
+            // Again when something of it changed: also when the keyring answers late.
+            let who = account::current().map(|a| (a.kind, a.name, a.handle, a.avatar));
+            let now = Some((who, account::unknown(), library::locked(), library::with(|l| [l.stats.sb_saved_ms, l.stats.sb_skips as i64, l.history.len() as i64, l.subscriptions.len() as i64, l.playlists.len() as i64, l.watch_later.len() as i64])));
+            if *shown.borrow() != now {
+                shown.replace(now);
+                while let Some(c) = slot.first_child() {
+                    slot.remove(&c);
+                }
+                fill_top(&win, &slot);
+            }
+        }
+    };
+    fill();
+    library::watch(&slot, fill);
 
     let g = Group::new(None);
     let w = win.clone();

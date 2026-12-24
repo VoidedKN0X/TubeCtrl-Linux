@@ -1,4 +1,7 @@
 {
+"This phone's keyring didn't answer, so the lock is still on. Try again.": "Der Schlüsselbund dieses Telefons hat nicht geantwortet, daher ist die Sperre noch an. Versuche es erneut.",
+"Your library can't be read now": "Deine Mediathek kann gerade nicht gelesen werden",
+"What this phone kept to check your PIN with is gone, so no PIN can be checked. Your PIN isn't wrong. \"Forgot PIN?\" starts over.": "Was dieses Telefon zum Prüfen deiner PIN aufbewahrt hat, ist weg, daher kann keine PIN mehr geprüft werden. Deine PIN ist nicht falsch. Mit „PIN vergessen?“ fängst du neu an.",
 "\"Because you watched\" on Home": "„Weil du … angesehen hast“ auf Start",
 "\"Like and subscribe\" and similar reminders": "„Liken und abonnieren“ und ähnliche Erinnerungen",
 "\"On YouTube too\" stops your YouTube account from recording what you watch, on all your devices, until you turn it back on.": "Mit „Auch auf YouTube“ hält dein YouTube-Konto nicht mehr fest, was du ansiehst, auf allen deinen Geräten, bis du es wieder einschaltest.",
@@ -243,7 +246,7 @@
 "Only here": "Nur hier",
 "This phone's keyring didn't answer, so the PIN couldn't be checked. Try again.": "Der Schlüsselbund dieses Telefons hat nicht geantwortet, daher konnte die PIN nicht geprüft werden. Versuche es erneut.",
 "This phone's keyring isn't answering. Tap to try again": "Der Schlüsselbund dieses Telefons antwortet nicht. Tippe, um es erneut zu versuchen",
-"This phone's keyring isn't answering. Your sign-in and library are safe and come back when it does.": "Der Schlüsselbund dieses Telefons antwortet nicht. Deine Anmeldung und Mediathek sind sicher und kommen zurück, sobald er antwortet.",
+"This phone's keyring isn't answering. Your sign-in and library are safe and come back when it does.": "Der Schlüsselbund antwortet nicht. Anmeldung und Mediathek kommen danach zurück.",
 "Your fingerprint, checked by the phone itself. The PIN is still needed after a restart and every 72 hours.": "Dein Fingerabdruck, geprüft vom Telefon selbst. Die PIN wird nach einem Neustart und alle 72 Stunden weiterhin gebraucht.",
 "Only when the app restarts": "Nur beim Neustart der App",
 "Open a link from the clipboard": "Einen Link aus der Zwischenablage öffnen",
@@ -415,7 +418,6 @@
 "That's all for now": "Das ist alles für jetzt",
 "That's all for now. Signed out, YouTube has no Home feed of its own: these were videos like the ones you watched, the newest from your subscriptions and Explore. Refresh for new ones, or search.": "Das ist alles für jetzt. Ohne Konto hat YouTube keinen eigenen Start-Feed: Das waren Videos wie die, die du angesehen hast, das Neueste von deinen Abos und Entdecken. Aktualisiere für neue oder such etwas.",
 "That's all: YouTube's channel feeds list only each channel's newest videos. Open a channel for its older ones.": "Das ist alles: YouTubes Kanal-Feeds enthalten nur die neuesten Videos jedes Kanals. Öffne einen Kanal für ältere.",
-"The PIN can't be recovered. TubeCtrl will turn the lock off and delete your library (subscriptions, history, playlists) and cached pictures on this phone, and sign out of YouTube. If your phone has a fingerprint, you'll confirm with it first.": "Die PIN kann nicht wiederhergestellt werden. TubeCtrl schaltet die Sperre aus, löscht deine Mediathek (Abos, Verlauf, Playlists) und zwischengespeicherte Bilder auf diesem Telefon und meldet dich bei YouTube ab. Hat dein Telefon einen Fingerabdruck, bestätigst du zuerst damit.",
 "The PINs didn't match. Start again.": "Die PINs stimmten nicht überein. Fang neu an.",
 "The address of a Piped API or Invidious instance you trust, asked for a video's streams only when YouTube itself fails. Leave empty for none.": "Die Adresse einer Piped-API- oder Invidious-Instanz, der du vertraust, nur nach den Streams eines Videos gefragt, wenn YouTube selbst versagt. Leer lassen für keine.",
 "The bell checks the channel for new videos and tells you, also with TubeCtrl closed (Settings → Notifications).": "Die Glocke prüft den Kanal auf neue Videos und sagt dir Bescheid, auch wenn TubeCtrl geschlossen ist (Einstellungen → Benachrichtigungen).",
@@ -583,5 +585,6 @@
 "The player code couldn't be solved: no answer": "Der Player-Code konnte nicht gelöst werden: keine Antwort",
 "The player code couldn't be solved: {a0}": "Der Player-Code konnte nicht gelöst werden: {a0}",
 "The player code failed: {a0}": "Der Player-Code ist fehlgeschlagen: {a0}",
-"YouTube's player code didn't download (HTTP {a0})": "Der Player-Code von YouTube wurde nicht geladen (HTTP {a0})"
+"YouTube's player code didn't download (HTTP {a0})": "Der Player-Code von YouTube wurde nicht geladen (HTTP {a0})",
+"The PIN can't be recovered. TubeCtrl will turn the lock off and delete your library (subscriptions and their bells, history, playlists) and cached pictures on this phone, and sign out of YouTube. You'll confirm with your phone's password first.": "Die PIN kann nicht wiederhergestellt werden. TubeCtrl schaltet die Sperre aus, löscht deine Mediathek (Abos und ihre Glocken, Verlauf, Playlists) und zwischengespeicherte Bilder auf diesem Telefon und meldet dich bei YouTube ab. Du bestätigst zuerst mit dem Passwort deines Telefons."
 }

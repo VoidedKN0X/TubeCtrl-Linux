@@ -213,8 +213,8 @@ fn kr_put(app_id: &str, kind: &str, label: &str, value: Vec<u8>) -> bool {
     block(app_id, kind, Secret::Put { label: label.to_string(), value }).is_ok()
 }
 
-fn kr_delete(app_id: &str, kind: &str) {
-    let _ = block(app_id, kind, Secret::Delete);
+fn kr_delete(app_id: &str, kind: &str) -> bool {
+    block(app_id, kind, Secret::Delete).is_ok()
 }
 
 /// What the keyring remembers about an app's lock, next to what the app keeps in its own files.
@@ -242,23 +242,27 @@ pub fn mark_save(app_id: &str, m: &Mark) -> bool {
     kr_put(app_id, MARK, "App lock state", serde_json::to_vec(m).unwrap_or_default())
 }
 
-/// The lock was turned off (with the PIN, or by "Forgot PIN?").
-pub fn mark_clear(app_id: &str) {
-    kr_delete(app_id, MARK);
+/// The lock was turned off (with the PIN, or by "Forgot PIN?"). Call it before the app's own files
+/// of the lock go. False: the keyring didn't answer, so the lock has to stay as it is; without its
+/// files it would come back at the next start with no PIN that opens it.
+#[must_use]
+pub fn mark_clear(app_id: &str) -> bool {
+    kr_delete(app_id, MARK)
 }
 
 /// The 32 bytes mixed into the key made from the PIN. `create`: make them when there are none.
 /// None: there are none (or the keyring didn't answer); a PIN stored with a pepper can't be
 /// checked then.
-pub fn pepper(app_id: &str, create: bool) -> Option<[u8; 32]> {
-    match kr_get(app_id, PEPPER) {
-        Ok(Some(v)) => <[u8; 32]>::try_from(v.as_slice()).ok(),
-        Ok(None) if create => {
+pub fn pepper(app_id: &str, create: bool) -> Result<Option<[u8; 32]>, ()> {
+    match kr_get(app_id, PEPPER)? {
+        Some(v) => Ok(<[u8; 32]>::try_from(v.as_slice()).ok()),
+        None if create => {
             let mut p = [0u8; 32];
-            std::io::Read::read_exact(&mut std::fs::File::open("/dev/urandom").ok()?, &mut p).ok()?;
-            kr_put(app_id, PEPPER, "App lock pepper", p.to_vec()).then_some(p)
+            let mut random = std::fs::File::open("/dev/urandom").map_err(|_| ())?;
+            std::io::Read::read_exact(&mut random, &mut p).map_err(|_| ())?;
+            if kr_put(app_id, PEPPER, "App lock pepper", p.to_vec()) { Ok(Some(p)) } else { Err(()) }
         }
-        _ => None,
+        None => Ok(None),
     }
 }
 

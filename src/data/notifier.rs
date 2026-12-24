@@ -120,7 +120,11 @@ fn check() {
                 seen.insert(id, newest.max(since.unwrap_or(0)));
             }
         }
-        if let Ok(j) = serde_json::to_vec(&seen) {
+        // Only channels whose bell is still on: the library may have been erased meanwhile.
+        seen.retain(|id, _| library::with(|l| l.subscriptions.iter().any(|s| s.notify && s.id == *id)));
+        if seen.is_empty() {
+            forget();
+        } else if let Ok(j) = serde_json::to_vec(&seen) {
             let _ = std::fs::write(state_path(), j);
         }
     });

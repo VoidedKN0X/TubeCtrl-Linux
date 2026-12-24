@@ -224,32 +224,56 @@ fn refused(r: lock::PinResult) -> String {
         lockout_text(left)
     } else if r == lock::PinResult::NoKeyring {
         t("This phone's keyring didn't answer, so the PIN couldn't be checked. Try again.").into()
+    } else if r == lock::PinResult::KeyGone {
+        t("What this phone kept to check your PIN with is gone, so no PIN can be checked. Your PIN isn't wrong. \"Forgot PIN?\" starts over.").into()
     } else {
         t("Wrong PIN").into()
     }
 }
 
-/// Keeps the message up to date while a wrong-PIN wait runs.
-fn watch_lockout(p: &Rc<Pad>, normal: Rc<dyn Fn() -> String>) {
-    let p = p.clone();
-    let was = Cell::new(false);
-    glib::timeout_add_local(std::time::Duration::from_millis(500), move || {
-        if p.root.root().is_none() && was.get() {
-            return glib::ControlFlow::Break;
-        }
-        if p.root.root().is_some() {
-            was.set(true);
-        }
-        let left = lock::lockout_remaining();
-        if left > 0 {
-            p.set_message(&lockout_text(left), true);
-            p.keys.set_sensitive(false);
-        } else if !p.keys.is_sensitive() {
+/// Shows the wait (true while one runs) or the normal message again.
+fn lockout_tick(p: &Pad, normal: &Rc<dyn Fn() -> String>) -> bool {
+    let left = lock::lockout_remaining();
+    if left > 0 {
+        p.set_message(&lockout_text(left), true);
+        p.keys.set_sensitive(false);
+        true
+    } else {
+        if !p.keys.is_sensitive() {
             p.keys.set_sensitive(true);
             p.set_message(&normal(), false);
         }
-        glib::ControlFlow::Continue
+        false
+    }
+}
+
+/// Keeps the message up to date while a wrong-PIN wait runs.
+fn watch_lockout(p: &Rc<Pad>, normal: Rc<dyn Fn() -> String>) {
+    // A timer only while a wait runs and the pad is on screen (no wake-ups behind a locked, hidden
+    // window); it starts when the pad is shown and when the message changes (a wrong PIN).
+    let running = Rc::new(Cell::new(false));
+    let w = Rc::downgrade(p);
+    let start: Rc<dyn Fn()> = Rc::new(move || {
+        let Some(p) = w.upgrade() else { return };
+        if running.get() || !lockout_tick(&p, &normal) || running.replace(true) {
+            return;
+        }
+        let (w, running, normal) = (w.clone(), running.clone(), normal.clone());
+        glib::timeout_add_local(std::time::Duration::from_millis(500), move || {
+            let go = w.upgrade().is_some_and(|p| p.root.is_mapped() && lockout_tick(&p, &normal));
+            if go {
+                glib::ControlFlow::Continue
+            } else {
+                running.set(false);
+                glib::ControlFlow::Break
+            }
+        });
     });
+    let s = start.clone();
+    p.root.connect_map(move |_| s());
+    let s = start.clone();
+    p.message.connect_label_notify(move |_| s());
+    start();
 }
 
 /// The lock screen over the whole app, until the PIN or a fingerprint unlocks it.
@@ -365,7 +389,7 @@ fn forgot_pin(win: &Window, p: &Rc<Pad>) {
     crate::ui::widgets::confirm(
         win,
         t("Forgot your PIN?"),
-        Some(t("The PIN can't be recovered. TubeCtrl will turn the lock off and delete your library (subscriptions, history, playlists) and cached pictures on this phone, and sign out of YouTube. If your phone has a fingerprint, you'll confirm with it first.")),
+        Some(t("The PIN can't be recovered. TubeCtrl will turn the lock off and delete your library (subscriptions and their bells, history, playlists) and cached pictures on this phone, and sign out of YouTube. You'll confirm with your phone's password first.")),
         t("Delete and reset"),
         true,
         move || {
@@ -376,22 +400,26 @@ fn forgot_pin(win: &Window, p: &Rc<Pad>) {
                     p.set_message(t("Couldn't show the screen lock prompt"), true);
                     return;
                 }
-                forget_everything();
+                let off = forget_everything();
                 SHOWN.with(|s| s.set(false));
                 win.start();
+                if !off {
+                    win.toast(t("This phone's keyring didn't answer, so the lock is still on. Try again."));
+                }
             });
         },
     );
 }
 
 /// "Forgot PIN?": whoever has the phone mustn't get your library by resetting the lock, so it
-/// goes with it; then start over.
-pub fn forget_everything() {
+/// goes with it; then start over. False: all that is gone, but the keyring didn't answer and the
+/// lock is still on.
+pub fn forget_everything() -> bool {
     crate::player::stop();
     library::wipe();
     crate::data::account::sign_out();
     crate::ui::images::clear_cache();
-    lock::disable();
+    lock::disable()
 }
 
 // ---------------------------------------------------------------- PIN screens
@@ -465,7 +493,10 @@ pub fn pin_request(win: &Window, req: Request, done: impl Fn() + 'static) {
                         p.show_dots(0);
                         p.confirm.set_visible(false);
                         if req == Request::Disable {
-                            lock::disable();
+                            if !rt::run(async { tokio::task::spawn_blocking(lock::disable).await.unwrap_or(false) }).await {
+                                wrong(t("This phone's keyring didn't answer, so the lock is still on. Try again."));
+                                return;
+                            }
                             win.pop();
                             done();
                         } else {

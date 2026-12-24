@@ -1,4 +1,7 @@
 {
+"This phone's keyring didn't answer, so the lock is still on. Try again.": "Le trousseau de clés de ce téléphone n'a pas répondu, le verrouillage est donc toujours actif. Réessayez.",
+"Your library can't be read now": "Votre bibliothèque ne peut pas être lue pour le moment",
+"What this phone kept to check your PIN with is gone, so no PIN can be checked. Your PIN isn't wrong. \"Forgot PIN?\" starts over.": "Ce que ce téléphone gardait pour vérifier votre code a disparu : aucun code ne peut plus être vérifié. Votre code n'est pas faux. « Code oublié ? » permet de recommencer.",
 "\"Because you watched\" on Home": "« Parce que vous avez regardé » sur l'accueil",
 "\"Like and subscribe\" and similar reminders": "« Likez et abonnez-vous » et rappels semblables",
 "\"On YouTube too\" stops your YouTube account from recording what you watch, on all your devices, until you turn it back on.": "« Sur YouTube aussi » empêche votre compte YouTube d'enregistrer ce que vous regardez, sur tous vos appareils, jusqu'à ce que vous le réactiviez.",
@@ -243,7 +246,7 @@
 "Only here": "Seulement ici",
 "This phone's keyring didn't answer, so the PIN couldn't be checked. Try again.": "Le trousseau de clés de ce téléphone n'a pas répondu, le code PIN n'a donc pas pu être vérifié. Réessayez.",
 "This phone's keyring isn't answering. Tap to try again": "Le trousseau de clés de ce téléphone ne répond pas. Touchez pour réessayer",
-"This phone's keyring isn't answering. Your sign-in and library are safe and come back when it does.": "Le trousseau de clés de ce téléphone ne répond pas. Votre connexion et votre bibliothèque sont en sécurité et reviendront dès qu'il répondra.",
+"This phone's keyring isn't answering. Your sign-in and library are safe and come back when it does.": "Le trousseau de clés ne répond pas. Votre connexion et votre bibliothèque reviendront.",
 "Your fingerprint, checked by the phone itself. The PIN is still needed after a restart and every 72 hours.": "Votre empreinte, vérifiée par le téléphone lui-même. Le code PIN reste nécessaire après un redémarrage et toutes les 72 heures.",
 "Only when the app restarts": "Seulement au redémarrage de l'application",
 "Open a link from the clipboard": "Ouvrir un lien depuis le presse-papiers",
@@ -415,7 +418,6 @@
 "That's all for now": "C'est tout pour l'instant",
 "That's all for now. Signed out, YouTube has no Home feed of its own: these were videos like the ones you watched, the newest from your subscriptions and Explore. Refresh for new ones, or search.": "C'est tout pour l'instant. Sans compte, YouTube n'a pas de fil d'accueil : voici des vidéos proches de celles que vous avez regardées, les nouveautés de vos abonnements et Explorer. Actualisez pour en voir de nouvelles, ou faites une recherche.",
 "That's all: YouTube's channel feeds list only each channel's newest videos. Open a channel for its older ones.": "C'est tout : les flux des chaînes YouTube ne contiennent que les vidéos les plus récentes de chaque chaîne. Ouvrez une chaîne pour les plus anciennes.",
-"The PIN can't be recovered. TubeCtrl will turn the lock off and delete your library (subscriptions, history, playlists) and cached pictures on this phone, and sign out of YouTube. If your phone has a fingerprint, you'll confirm with it first.": "Le code ne peut pas être récupéré. TubeCtrl désactivera le verrouillage, supprimera votre bibliothèque (abonnements, historique, playlists) et les images en cache sur ce téléphone, et vous déconnectera de YouTube. Si votre téléphone a une empreinte digitale, vous confirmerez d'abord avec elle.",
 "The PINs didn't match. Start again.": "Les codes ne correspondent pas. Recommencez.",
 "The address of a Piped API or Invidious instance you trust, asked for a video's streams only when YouTube itself fails. Leave empty for none.": "L'adresse d'une instance Piped (API) ou Invidious de confiance, sollicitée pour les flux d'une vidéo uniquement quand YouTube échoue. Laissez vide pour aucune.",
 "The bell checks the channel for new videos and tells you, also with TubeCtrl closed (Settings → Notifications).": "La cloche vérifie les nouvelles vidéos de la chaîne et vous prévient, même quand TubeCtrl est fermé (Paramètres → Notifications).",
@@ -583,5 +585,6 @@
 "The player code couldn't be solved: no answer": "Le code du lecteur n'a pas pu être résolu : pas de réponse",
 "The player code couldn't be solved: {a0}": "Le code du lecteur n'a pas pu être résolu : {a0}",
 "The player code failed: {a0}": "Le code du lecteur a échoué : {a0}",
-"YouTube's player code didn't download (HTTP {a0})": "Le code du lecteur de YouTube n'a pas été téléchargé (HTTP {a0})"
+"YouTube's player code didn't download (HTTP {a0})": "Le code du lecteur de YouTube n'a pas été téléchargé (HTTP {a0})",
+"The PIN can't be recovered. TubeCtrl will turn the lock off and delete your library (subscriptions and their bells, history, playlists) and cached pictures on this phone, and sign out of YouTube. You'll confirm with your phone's password first.": "Le code ne peut pas être récupéré. TubeCtrl désactivera le verrouillage, supprimera votre bibliothèque (abonnements et leurs cloches, historique, playlists) et les images en cache sur ce téléphone, et vous déconnectera de YouTube. Vous confirmerez d'abord avec le mot de passe de votre téléphone."
 }
