@@ -688,7 +688,14 @@ impl Engine {
             MessageView::Error(err) => {
                 let text = format!("{}", err.error());
                 tracing::warn!("playback error: {text} ({:?})", err.debug());
-                self.state.borrow_mut().error = Some(text);
+                // GStreamer's own words ("Internal data stream error.") say nothing to who watches: either
+                // the phone can't decode it, or the stream broke off.
+                use gst::StreamError as S;
+                let said = match err.error().kind::<S>() {
+                    Some(S::CodecNotFound | S::Decode | S::Decrypt | S::DecryptNokey) => "This video can't be played on this phone",
+                    _ => "Playback got stuck. Check the connection and try again.",
+                };
+                self.state.borrow_mut().error = Some(crate::i18n::t(said).into());
                 self.changed();
             }
             MessageView::AsyncDone(_) => {

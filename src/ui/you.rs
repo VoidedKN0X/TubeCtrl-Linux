@@ -166,10 +166,12 @@ pub fn open(win: &Window) {
     sub.set_justify(gtk::Justification::Center);
     sub.set_xalign(0.5);
     sub.set_margin_top(8);
+    sub.set_margin_start(20);
+    sub.set_margin_end(20);
     body.append(&sub);
     for s in [f("TubeCtrl {a0} · VKNXWorks", &[("a0", &env!("CARGO_PKG_VERSION"))]).to_uppercase(), "AD-FREE · ACCOUNT-FREE · TELEMETRY-FREE · AARCH64".to_string()] {
         // Wraps (centred) when large text makes it wider than the screen.
-        body.append(&gtk::Label::builder().label(s).css_classes(["ctrl-label"]).wrap(true).justify(gtk::Justification::Center).margin_top(10).build());
+        body.append(&gtk::Label::builder().label(s).css_classes(["ctrl-label"]).wrap(true).justify(gtk::Justification::Center).margin_top(10).margin_start(20).margin_end(20).build());
     }
     let (page, _) = widgets::page(t("You"), &widgets::scroll(&body));
     win.push(&page);

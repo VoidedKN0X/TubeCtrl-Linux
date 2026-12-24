@@ -262,6 +262,12 @@ fn clickable(win: &Window, content: &gtk::Box, v: &Video, ctx: &Ctx) -> gtk::Wid
     let b = gtk::Button::builder().child(content).css_classes(["card-button"]).build();
     let (w, v2, c2) = (win.clone(), v.clone(), ctx.clone());
     b.connect_clicked(move |_| open_video(&w, &v2, &c2));
+    // A button takes the tap on its way in, so before the ⋮ button inside it: its turn comes after.
+    for c in b.observe_controllers().iter::<glib::Object>().flatten() {
+        if let Ok(g) = c.downcast::<gtk::GestureClick>() {
+            g.set_propagation_phase(gtk::PropagationPhase::Bubble);
+        }
+    }
     // Long press: the same menu as ⋮.
     let lp = gtk::GestureLongPress::new();
     let (w, v2, c2) = (win.clone(), v.clone(), ctx.clone());
