@@ -99,7 +99,13 @@ impl Window {
             }
             crate::ui::shorts::window_active(w.is_active() && !w.is_suspended());
         });
-        win.connect_suspended_notify(|w| crate::ui::shorts::window_active(w.is_active() && !w.is_suspended()));
+        win.connect_suspended_notify(|w| {
+            // Another app on top, or the screen off, without Background playback: pause.
+            if w.is_suspended() && !crate::data::prefs::load().background_play {
+                crate::player::pause_for_background();
+            }
+            crate::ui::shorts::window_active(w.is_active() && !w.is_suspended());
+        });
         crate::player::pause_on_screen_lock();
         // Sideways lists swipe by finger inside vertical pages (widgets::hrail).
         crate::ui::widgets::install_hswipe(&win);

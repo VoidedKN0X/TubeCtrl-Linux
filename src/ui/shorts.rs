@@ -410,6 +410,8 @@ pub fn tab(win: &Window) -> gtk::Widget {
     status.add_named(&carousel, Some("shorts"));
     status.set_visible_child_name("loading");
     let pull = Refresh::new(&status);
+    // Behind the lock no Short plays.
+    crate::ui::covered::watch(&carousel, || tab_visible(false), || tab_visible(true));
     let me = Rc::new(Shorts { win: win.clone(), carousel: carousel.clone(), videos: RefCell::new(vec![]), pages: RefCell::new(vec![]), next: RefCell::new(None), loading: Cell::new(false), current: Cell::new(None), listening: RefCell::new(std::rc::Weak::new()), visible: Cell::new(false), ticking: Cell::new(false), status: status.clone(), visitor: Default::default(), left: Cell::new(None), turn: Cell::new(0), reached: Cell::new(0), pull: pull.clone() });
     pull_on_first(&me);
     let mw = Rc::downgrade(&me);

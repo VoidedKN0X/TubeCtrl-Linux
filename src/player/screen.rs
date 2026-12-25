@@ -321,6 +321,21 @@ fn build(win: &Window, p: &Rc<Player>) -> Rc<Ui> {
         w4.widget().unfullscreen();
         w4.place_mini_player();
     });
+    let w5 = win.clone();
+    let full = Rc::new(Cell::new(false));
+    let (w6, full2) = (win.clone(), full.clone());
+    crate::ui::covered::watch(
+        &ui.page,
+        move || {
+            full.set(w5.widget().is_fullscreen());
+            w5.widget().unfullscreen();
+        },
+        move || {
+            if full2.take() {
+                w6.widget().fullscreen();
+            }
+        },
+    );
     let uiw = Rc::downgrade(&ui);
     ui.page.connect_shown(move |_| {
         if let Some(ui) = uiw.upgrade() {
