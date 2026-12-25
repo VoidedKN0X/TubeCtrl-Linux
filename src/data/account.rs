@@ -186,7 +186,7 @@ pub(super) fn retry_later() {
         return;
     }
     let wait = WAIT.get();
-    if SET.get() || (wait >= 60 && !noted("in") && !super::library::locked()) {
+    if SET.get() || (wait >= 60 && !noted("in") && !super::library::needs_key()) {
         return;
     }
     SET.set(true);

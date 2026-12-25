@@ -272,6 +272,7 @@ fn clickable(win: &Window, content: &gtk::Box, v: &Video, ctx: &Ctx) -> gtk::Wid
     let lp = gtk::GestureLongPress::new();
     let (w, v2, c2) = (win.clone(), v.clone(), ctx.clone());
     lp.connect_pressed(move |g, _, _| {
+        crate::haptic::haptic(crate::app_id(), crate::haptic::FIRM);
         g.set_state(gtk::EventSequenceState::Claimed);
         crate::ui::menus::video(&w, &v2, &c2);
     });
@@ -344,7 +345,7 @@ pub fn subscribe_button(id: &str, name: &str, avatar: Option<String>, small: boo
                     Ok(()) => {
                         b2.set_label(if on { t("Subscribed") } else { t("Subscribe") });
                         if on { b2.add_css_class("on") } else { b2.remove_css_class("on") }
-                        widgets::haptic("button-pressed");
+                        widgets::haptic(crate::haptic::TOUCH);
                     }
                     Err(e) => {
                         if let Some(w) = crate::ui::window::Window::current() {
@@ -359,7 +360,7 @@ pub fn subscribe_button(id: &str, name: &str, avatar: Option<String>, small: boo
             library::unsubscribe(&id);
         } else {
             library::subscribe(&id, &name, avatar.clone());
-            widgets::haptic("button-pressed");
+            widgets::haptic(crate::haptic::TOUCH);
             let _ = b;
         }
     });

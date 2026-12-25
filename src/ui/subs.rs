@@ -71,7 +71,7 @@ pub async fn fetch_feed(mut ids: Vec<String>, force: bool) -> anyhow::Result<Vec
     videos.truncate(600);
     let c = Cache { at: now, ids, videos: videos.clone() };
     if let Ok(j) = serde_json::to_vec(&c) {
-        let _ = sealed::write(&cache_path(), &j);
+        let _ = sealed::write_sealed(&cache_path(), &j);
     }
     Ok(videos)
 }

@@ -9,6 +9,8 @@ pub mod history_sync;
 pub mod keys;
 pub mod library;
 pub mod lock;
+pub mod lockstate;
+pub(crate) use crate::intact;
 pub mod network;
 pub mod notifier;
 pub mod prefs;

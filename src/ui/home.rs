@@ -48,7 +48,7 @@ fn tab_bar(stack: &adw::ViewStack, tabs: &[(&'static str, &'static str, &'static
         let (st, n) = (stack.clone(), *name);
         b.connect_clicked(move |_| {
             if st.visible_child_name().as_deref() != Some(n) {
-                crate::ui::widgets::haptic("button-pressed");
+                crate::ui::widgets::haptic(crate::haptic::TOUCH);
             } else if n == "shorts" {
                 // The first Short, and from there a new list.
                 crate::ui::shorts::tapped_again();

@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
+pub mod unreadable;
 pub mod aspect;
 pub mod backup;
 // The shared blurbar.rs is identical in every Ctrl app; not every app uses all of it.

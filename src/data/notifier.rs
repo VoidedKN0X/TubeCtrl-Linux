@@ -87,7 +87,7 @@ fn check() {
     }
     let run = FORGOTTEN.get();
     crate::rt::spawn_local(async move {
-        let mut seen: HashMap<String, i64> = std::fs::read(state_path()).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
+        let mut seen: HashMap<String, i64> = crate::intact::load(&state_path());
         let ids: Vec<String> = subs.iter().map(|s| s.0.clone()).collect();
         let feeds = crate::rt::run(async move {
             let mut out = vec![];
@@ -125,7 +125,7 @@ fn check() {
         if seen.is_empty() {
             forget();
         } else if let Ok(j) = serde_json::to_vec(&seen) {
-            let _ = std::fs::write(state_path(), j);
+            let _ = crate::intact::write(&state_path(), &j);
         }
     });
 }

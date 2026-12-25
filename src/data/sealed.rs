@@ -8,18 +8,21 @@
 //! - A file that doesn't start with that marker is an ordinary file from before (or from a time
 //!   without a keyring): it still reads, and is sealed as soon as the keyring answers. The sealed
 //!   copy is written next to it, read back and compared, and only then takes its place.
-//! - Without a keyring, files are written as before (private to you, mode 0600), like the other
-//!   Ctrl apps do.
+//! - Without a keyring, the library is written as before (private to you, mode 0600), and sealed as soon
+//!   as the key is there, or when TubeCtrl quits ([seal_now]). What can be made again (the Shorts shown,
+//!   the cached videos) isn't written at all then ([write_sealed]).
 //! - A sealed file is never written over while it can't be opened: when the keyring can't be
 //!   reached, [read] says [Read::Locked] and [write] refuses; when the keyring answers but its key
-//!   doesn't open the file (the key is gone, or the file is damaged), the file is moved aside as
-//!   `<name>.unreadable` and a new one starts.
-//! - Every write goes through a temporary file, a sync and a rename.
+//!   doesn't open the file (the key is gone, or the file is damaged), it is kept under a dated name
+//!   first (intact.rs) and a new one starts.
+//! - Every write goes through intact.rs (a temporary file, a sync and a rename).
 
 use std::path::{Path, PathBuf};
 
 use aes_gcm::aead::{Aead, KeyInit, Payload};
 use rand::RngCore;
+
+use crate::intact;
 
 pub const MAGIC: &[u8] = b"TUBECTRL-REST1";
 const IV: usize = 12;
@@ -63,46 +66,26 @@ fn sibling(path: &Path, suffix: &str) -> PathBuf {
     path.with_file_name(format!("{}{suffix}", path.file_name().and_then(|n| n.to_str()).unwrap_or("file")))
 }
 
-/// Replaces [path] in one step with [bytes], readable only by you, once `good` agrees with what is
-/// really in the temporary file.
-fn write_atomic(path: &Path, bytes: &[u8], good: impl Fn(&Path) -> bool) -> std::io::Result<()> {
-    use std::io::Write;
-    use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt, PermissionsExt};
-    if let Some(d) = path.parent() {
-        if !d.exists() {
-            std::fs::DirBuilder::new().recursive(true).mode(0o700).create(d)?;
-        }
-    }
-    let tmp = sibling(path, ".tmp");
-    let r = (|| {
-        let mut f = std::fs::OpenOptions::new().write(true).create(true).truncate(true).mode(0o600).open(&tmp)?;
-        // A leftover from an older version keeps its mode on open: make it private too.
-        f.set_permissions(std::fs::Permissions::from_mode(0o600))?;
-        f.write_all(bytes)?;
-        f.sync_all()?;
-        drop(f);
-        if !good(&tmp) {
-            return Err(std::io::Error::other("the copy doesn't read back"));
-        }
-        std::fs::rename(&tmp, path)
-    })();
-    if r.is_err() {
-        let _ = std::fs::remove_file(&tmp);
-    }
-    r
-}
-
 /// Reads [path]. An ordinary file is sealed in place when the keyring answers (the move from
 /// earlier versions); see the rules at the top for a sealed file that can't be opened.
 pub fn read(path: &Path) -> Read {
-    let Ok(bytes) = std::fs::read(path) else { return Read::Missing };
+    let bytes = match intact::bytes(path) {
+        Ok(Some(b)) => b,
+        Ok(None) => return Read::Missing,
+        // (It is there, but can't be read now.)
+        Err(_) => return Read::Locked,
+    };
     if !is_sealed(&bytes) {
         if !bytes.is_empty() {
             if let Some(k) = key() {
-                // Only a copy that reads back the same takes the ordinary file's place.
-                let same = |tmp: &Path| std::fs::read(tmp).ok().and_then(|s| open(&k, &s)).as_deref() == Some(&bytes[..]);
-                if let Err(e) = write_atomic(path, &seal(&k, &bytes), same) {
-                    tracing::warn!("sealing {}: {e}", path.display());
+                // Only a copy that opens again takes the ordinary file's place.
+                let sealed = seal(&k, &bytes);
+                if open(&k, &sealed).as_deref() == Some(&bytes[..]) {
+                    match intact::write(path, &sealed) {
+                        // (What an earlier version left halfway.)
+                        Ok(()) => drop(std::fs::remove_file(sibling(path, ".tmp"))),
+                        Err(e) => tracing::warn!("sealing {}: {e}", path.display()),
+                    }
                 }
             }
         }
@@ -113,29 +96,41 @@ pub fn read(path: &Path) -> Read {
     let Some(k) = key() else { return Read::Locked };
     match open(&k, &bytes) {
         Some(plain) => Read::Data(plain),
-        None => {
-            if set_aside(path) { Read::Missing } else { Read::Locked }
-        }
+        // A copy is kept first; without one it stays as it is.
+        None => match intact::damaged(path) {
+            intact::State::Damaged => Read::Missing,
+            _ => Read::Locked,
+        },
     }
-}
-
-/// Moves a file that can't be used out of the way, never over one set aside before.
-pub fn set_aside(path: &Path) -> bool {
-    let mut aside = sibling(path, ".unreadable");
-    if aside.exists() {
-        let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis()).unwrap_or(0);
-        aside = sibling(path, &format!(".unreadable.{now}"));
-    }
-    std::fs::rename(path, &aside).is_ok()
 }
 
 /// Replaces [path] with [plain], sealed (as it is without a keyring; never over a sealed file then).
 pub fn write(path: &Path, plain: &[u8]) -> std::io::Result<()> {
     match key() {
-        Some(k) => write_atomic(path, &seal(&k, plain), |_| true),
+        Some(k) => intact::write(path, &seal(&k, plain)),
         None if starts_sealed(path) => Err(std::io::Error::other("sealed, and the keyring can't be reached")),
-        None => write_atomic(path, plain, |_| true),
+        None => intact::write(path, plain),
     }
+}
+
+/// Replaces [path] with [plain], sealed; without a key nothing is written at all (for what can be made again).
+pub fn write_sealed(path: &Path, plain: &[u8]) -> std::io::Result<()> {
+    let k = key().ok_or_else(|| std::io::Error::other("the keyring can't be reached"))?;
+    intact::write(path, &seal(&k, plain))
+}
+
+/// [path] is there, and not sealed.
+pub fn ordinary(path: &Path) -> bool {
+    std::fs::metadata(path).is_ok_and(|m| m.is_file() && m.len() > 0) && !starts_sealed(path)
+}
+
+/// Seals an ordinary file when the key is there. False: it's still an ordinary one.
+pub fn seal_now(path: &Path) -> bool {
+    if ordinary(path) {
+        // (Reading seals it.)
+        let _ = read(path);
+    }
+    !ordinary(path)
 }
 
 fn starts_sealed(path: &Path) -> bool {
@@ -328,11 +323,13 @@ mod tests {
         // The keyring answers with another key: set aside, a new file starts.
         TEST_KEY.with(|k| k.set(Some([8; 32])));
         assert_eq!(read(&p), Read::Missing);
-        assert!(!p.exists());
-        assert_eq!(std::fs::read(sibling(&p, ".unreadable")).unwrap(), sealed);
+        let kept: Vec<_> = std::fs::read_dir(&d).unwrap().flatten().filter(|e| e.file_name().to_string_lossy().starts_with("a.json.unreadable-")).collect();
+        assert_eq!(kept.len(), 1);
+        assert_eq!(std::fs::read(kept[0].path()).unwrap(), sealed);
         write(&p, b"new").unwrap();
         assert_eq!(read(&p), Read::Data(b"new".to_vec()));
         delete(&p);
+        assert!(intact::forget(&d));
         assert!(std::fs::read_dir(&d).unwrap().next().is_none());
         std::fs::remove_dir_all(&d).ok();
     }

@@ -209,7 +209,7 @@ pub fn data_dir() -> PathBuf {
     gtk::glib::user_data_dir().join("tubectrl")
 }
 
-fn path() -> PathBuf {
+pub fn path() -> PathBuf {
     data_dir().join("library.json")
 }
 
@@ -243,14 +243,18 @@ fn read_at(p: &Path) -> (Library, bool) {
     match sealed::read(p) {
         sealed::Read::Missing => (Library::default(), false),
         sealed::Read::Locked => (Library::default(), true),
-        sealed::Read::Data(b) => match serde_json::from_slice(&b) {
-            Ok(l) => (l, false),
-            Err(e) => {
-                tracing::warn!("library.json isn't readable, set aside: {e}");
-                sealed::set_aside(p);
-                (Library::default(), false)
+        // What can be read of a damaged one; the whole file is kept first (else nothing is written).
+        sealed::Read::Data(b) => {
+            let (mut l, state): (Library, _) = crate::intact::parse(p, &b);
+            if state == crate::intact::State::Damaged {
+                // (A row that lost its video or channel is no use.)
+                l.subscriptions.retain(|s| !s.id.is_empty());
+                l.history.retain(|h| !h.video.id.is_empty());
+                l.watch_later.retain(|v| !v.id.is_empty());
+                l.playlists.iter_mut().for_each(|p| p.videos.retain(|v| !v.id.is_empty()));
             }
-        },
+            (l, false)
+        }
     }
 }
 
@@ -281,12 +285,33 @@ pub fn save() {
     tracing::debug!("library saved: {} bytes in {:?}", j.len(), t.elapsed());
 }
 
+/// A library that was written while the keyring was silent is sealed when the key is there (not on the main loop).
+pub fn seal_now() -> bool {
+    let _one = WRITING.lock().unwrap_or_else(|e| e.into_inner());
+    sealed::seal_now(&path())
+}
+
+/// TubeCtrl quits: what is still to be written is, and an ordinary library is sealed if the keyring answers now.
+pub fn finish() {
+    save();
+    if sealed::ordinary(&path()) {
+        sealed::again();
+        seal_now();
+    }
+}
+
+/// The key is still needed: the library can't be opened, or lies there as an ordinary file.
+pub fn needs_key() -> bool {
+    locked() || sealed::ordinary(&path())
+}
+
 /// (Called by sealed.rs.) The data key is there after all (the keyring was slow, or is unlocked now): the library opens,
 /// with what happened meanwhile added to it.
 #[cfg_attr(test, allow(dead_code))]
 pub fn unlocked() {
     super::seen::unlocked();
     if !LOCKED.get() {
+        std::thread::spawn(seal_now);
         return;
     }
     let (mut stored, locked) = read_at(&path());
@@ -311,11 +336,16 @@ pub fn unlocked() {
         l.stats.sb_saved_ms += stats.sb_saved_ms;
     });
     super::notifier::sync_autostart();
+    // (It may have turned out to be damaged only now. Behind the lock it is said after unlocking.)
+    #[cfg(not(test))]
+    if let Some(w) = crate::ui::window::Window::current().filter(|_| !super::lock::enabled() || super::lock::is_open()) {
+        crate::ui::window::tell_unreadable(w.widget());
+    }
 }
 
-/// TubeCtrl came to the front, or looks for new videos: a library that didn't open is tried again.
+/// TubeCtrl came to the front, or looks for new videos: a library that didn't open, or isn't sealed, is tried again.
 pub fn try_again() {
-    if LOCKED.get() {
+    if needs_key() {
         sealed::again();
     }
 }
@@ -713,10 +743,34 @@ mod tests {
         assert_eq!(std::fs::read(&p).unwrap(), on_disk);
         key(Some([7; 32]));
         assert_eq!(titles(&p), ["aaaaaaaaaaa"]);
-        // A plain file that isn't a library is set aside, not written over.
+        // A new one made without a keyring is ordinary, and sealed as soon as the key is there.
+        let new = d.join("new.json");
+        key(None);
+        sealed::write(&new, &plain).unwrap();
+        assert!(sealed::ordinary(&new) && !sealed::seal_now(&new));
+        assert_eq!(std::fs::read(&new).unwrap(), plain);
+        // What can be made again isn't written at all then.
+        assert!(sealed::write_sealed(&d.join("again.json"), &plain).is_err() && !d.join("again.json").exists());
+        key(Some([7; 32]));
+        assert!(sealed::seal_now(&new) && sealed::is_sealed(&std::fs::read(&new).unwrap()));
+        assert_eq!(titles(&new), ["aaaaaaaaaaa"]);
+        assert!(sealed::seal_now(&d.join("none.json")), "nothing there, nothing to seal");
+        sealed::write_sealed(&d.join("again.json"), &plain).unwrap();
+        assert!(!sealed::ordinary(&d.join("again.json")));
+        // One row that isn't a video costs only itself, and the whole file is kept.
+        let mut v = serde_json::to_value(&l).unwrap();
+        v["history"].as_array_mut().unwrap().push(serde_json::json!({ "video": 7 }));
+        v["stats"] = 5.into();
+        let half = serde_json::to_vec(&v).unwrap();
+        std::fs::write(&p, &half).unwrap();
+        assert_eq!(titles(&p), ["aaaaaaaaaaa"]);
+        // A file that isn't a library, or a sealed one that is cut off, is kept, not written over.
         std::fs::write(&p, b"{\"history\": oops").unwrap();
         assert!(titles(&p).is_empty());
-        assert!(d.join("library.json.unreadable").exists() && !p.exists());
+        std::fs::write(&p, &on_disk[..60]).unwrap();
+        assert!(titles(&p).is_empty());
+        let kept: std::collections::BTreeSet<Vec<u8>> = std::fs::read_dir(&d).unwrap().flatten().filter(|e| e.file_name().to_string_lossy().contains(".unreadable-")).map(|e| std::fs::read(e.path()).unwrap()).map(|b| sealed::open(&[7; 32], &b).unwrap_or(b)).collect();
+        assert!(kept.contains(&half) && kept.contains(&b"{\"history\": oops"[..]) && kept.contains(&on_disk[..60]), "{}", kept.len());
         std::fs::remove_dir_all(&d).ok();
     }
 

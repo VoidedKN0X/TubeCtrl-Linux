@@ -18,7 +18,9 @@ macro_rules! hook {
 
 mod data;
 mod ext;
+mod haptic;
 mod i18n;
+mod intact;
 mod player;
 mod rt;
 mod theme;
@@ -93,6 +95,8 @@ fn main() -> gtk::glib::ExitCode {
         .init();
     data::guard::harden_process();
     let _ = rt::rt();
+    // How the lock's file is, before anything is written.
+    data::lock::init();
     // The library's key: asked for now, so it's there when the first screen needs it.
     data::sealed::again();
     // The sign-in too.
@@ -100,11 +104,8 @@ fn main() -> gtk::glib::ExitCode {
     // The app lock's state in the keyring and in the app's files are brought in line, off the start
     // path (it asks the keyring). A lock that was taken off by deleting a file comes back on.
     std::thread::spawn(|| {
-        if data::lock::reconcile() {
-            gtk::glib::MainContext::default().invoke(|| {
-                ui::lock::on_foreground();
-            });
-        }
+        let turned_on = data::lock::reconcile();
+        gtk::glib::MainContext::default().invoke(move || ui::lock::settled(turned_on));
     });
     gio::resources_register_include!("tubectrl.gresource").expect("bundled resources");
     let app = adw::Application::builder().application_id(app_id()).flags(gio::ApplicationFlags::HANDLES_OPEN | gio::ApplicationFlags::HANDLES_COMMAND_LINE).build();
@@ -192,7 +193,7 @@ fn main() -> gtk::glib::ExitCode {
         BACKGROUND.store(true, Ordering::SeqCst);
     }
     let code = app.run_with_args(&args);
-    data::library::save();
+    data::library::finish();
     code
 }
 

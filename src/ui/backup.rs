@@ -159,8 +159,22 @@ pub fn restore(win: &Window) {
     });
 }
 
+/// While the library can't be opened: a file made now would miss it, and a restored one would be mixed with it.
+fn library_silent(win: &Window) -> bool {
+    let silent = library::locked();
+    if silent {
+        let d = adw::AlertDialog::new(Some(t("Your library can't be read now")), Some(t("This phone's keyring isn't answering, so nothing was exported or restored. Try again in a moment; if this keeps happening, restart the phone.")));
+        d.add_response("ok", t("OK"));
+        d.present(Some(win.widget()));
+    }
+    silent
+}
+
 /// Saves the whole library as TubeCtrl's own JSON.
 pub fn export_library(win: &Window) {
+    if library_silent(win) {
+        return;
+    }
     let lib = library::get();
     let text = serde_json::to_string(&library::Library { tubectrl_library: 1, ..lib }).unwrap_or_default();
     save_file(win, t("Export your library"), &format!("tubectrl-library-{}.json", today()), text, t("Library exported"));
@@ -212,6 +226,9 @@ fn fill_channel_names(_win: &Window) {
 
 /// Restores a library export, replacing what's there.
 pub fn restore_library(win: &Window) {
+    if library_silent(win) {
+        return;
+    }
     let w = win.clone();
     open_file(win, t("Restore your library"), true, LIBRARY_MAX_BYTES, move |_, text| {
         let lib: Option<library::Library> = serde_json::from_str::<Value>(&text).ok().filter(|v| v.get("tubectrl_library").is_some()).and_then(|v| serde_json::from_value(v).ok());

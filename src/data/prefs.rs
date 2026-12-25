@@ -174,7 +174,7 @@ pub fn dir() -> PathBuf {
     gtk::glib::user_config_dir().join("tubectrl")
 }
 
-fn path() -> PathBuf {
+pub fn path() -> PathBuf {
     dir().join("settings.json")
 }
 
@@ -195,7 +195,7 @@ pub fn load() -> Prefs {
 
 /// Reads the file again, without the cache (from Tokio threads).
 pub fn read_fresh() -> Prefs {
-    let mut p: Prefs = std::fs::read(path()).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
+    let mut p: Prefs = crate::intact::load(&path());
     if !p.background_play_chosen {
         p.background_play = false;
     }
@@ -203,15 +203,8 @@ pub fn read_fresh() -> Prefs {
 }
 
 pub fn save(p: &Prefs) {
-    let path = path();
-    if let Some(d) = path.parent() {
-        let _ = std::fs::create_dir_all(d);
-    }
     if let Ok(j) = serde_json::to_vec_pretty(p) {
-        let tmp = path.with_extension("json.tmp");
-        if std::fs::write(&tmp, j).is_ok() {
-            let _ = std::fs::rename(&tmp, &path);
-        }
+        let _ = crate::intact::write(&path(), &j);
     }
     let _ = CACHE.try_with(|c| c.replace(Some(p.clone())));
     let list: Vec<_> = WATCHERS

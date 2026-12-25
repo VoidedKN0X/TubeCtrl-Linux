@@ -891,7 +891,7 @@ fn fill_details(ui: &Rc<Ui>, p: &Rc<Player>) {
             let new = if *rating.borrow() == kind { "none" } else { kind };
             rating.replace(new.to_string());
             paint();
-            widgets::haptic("button-pressed");
+            widgets::haptic(crate::haptic::TOUCH);
             let (vid, w) = (vid.clone(), w.clone());
             crate::rt::spawn_local(async move {
                 if let Err(e) = crate::rt::run(async move { crate::yt::me::rate(&vid, new).await }).await {
@@ -1025,7 +1025,7 @@ fn fill_details(ui: &Rc<Ui>, p: &Rc<Player>) {
             sw.connect_active_notify(move |s| {
                 if let Some(p) = pw.upgrade() {
                     p.autoplay.set(s.is_active());
-                    widgets::haptic("button-pressed");
+                    widgets::haptic(crate::haptic::TOUCH);
                 }
             });
             head.append(&sw);

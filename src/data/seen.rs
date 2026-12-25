@@ -36,7 +36,7 @@ fn read() -> Vec<String> {
     let r = sealed::read(&path());
     LOCKED.store(r == sealed::Read::Locked, Ordering::SeqCst);
     match r {
-        sealed::Read::Data(b) => serde_json::from_slice(&b).unwrap_or_default(),
+        sealed::Read::Data(b) => crate::intact::parse(&path(), &b).0,
         _ => vec![],
     }
 }
@@ -45,6 +45,10 @@ fn read() -> Vec<String> {
 #[cfg_attr(test, allow(dead_code))]
 pub fn unlocked() {
     if !LOCKED.load(Ordering::SeqCst) {
+        // (Nothing was written without the key.)
+        if SEEN.lock().is_ok_and(|s| s.as_ref().is_some_and(|l| !l.is_empty())) {
+            std::thread::spawn(save);
+        }
         return;
     }
     let mut l = read();
@@ -94,7 +98,7 @@ fn save() {
     if l.is_empty() {
         sealed::delete(&path());
     } else if let Ok(j) = serde_json::to_vec(&l) {
-        let _ = sealed::write(&path(), &j);
+        let _ = sealed::write_sealed(&path(), &j);
     }
 }
 
