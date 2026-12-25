@@ -68,6 +68,13 @@
     <content_attribute id="language-profanity">moderate</content_attribute>
   </content_rating>
   <releases>
+    <release version="1.1.8" date="2026-12-25">
+      <description>
+        <p>When the phone's keyring didn't answer, exporting your library could save a file without it, and restoring could report success although nothing was kept. Now neither happens in that state, and the app says why. A library you start while the keyring is silent is encrypted by itself once it answers; before, it could stay unencrypted. A damaged settings, library or lock file is kept under another name and you are told once; the app lock stays on. The keys of the PIN page no longer move when a message appears.</p>
+        <p>Haptic feedback in the same places as the Android version. It follows the phone's own feedback setting.</p>
+      </description>
+      <url type="details">https://github.com/VoidedKN0X/TubeCtrl-Linux/releases/tag/v1.1.8</url>
+    </release>
     <release version="1.1.7" date="2026-12-24">
       <description>
         <p>The three dots on a video open its menu again; they opened the video instead. A stream that can't be played says so in plain words. With the app lock on "As soon as you leave", opening a menu or a list no longer counts as leaving. Long explanations in the settings show whole, and the line under a video's title isn't bold any more.</p>

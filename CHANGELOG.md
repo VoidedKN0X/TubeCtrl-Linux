@@ -4,6 +4,14 @@ What changed in each release of TubeCtrl for Linux, newest first. Every release 
 
 This file follows the release list in the app's AppStream metadata (`data/com.vknxworks.TubeCtrl.metainfo.xml`), which is what GNOME Software shows.
 
+## v1.1.8 (2026-12-25)
+
+when the phone's keyring didn't answer, exporting your library could save a file without it, and restoring could report success although nothing was kept. Now neither happens in that state, and the app says why. A library you start while the keyring is silent is encrypted by itself once it answers; before, it could stay unencrypted. A damaged settings, library or lock file is kept under another name and you are told once; the app lock stays on. The keys of the PIN page no longer move when a message appears.
+
+**New:** haptic feedback in the same places as the Android version. It follows the phone's own feedback setting.
+
+Tested on a Fairphone 6 with a made-up library and stand-in answers: silent keyring, damaged lock files, closing while the keyring is silent, and updating from 1.1.7 with a PIN set. A damaged library and settings file were only tried in automatic tests. Not tested: real YouTube, signing in, playing a video. The haptics were checked without anyone feeling them on the phone.
+
 ## v1.1.7 (2026-12-24)
 
 The three dots on a video open its menu again; they opened the video instead. A stream that can't be played says so in plain words. With the app lock on "As soon as you leave", opening a menu or a list no longer counts as leaving. Long explanations in the settings show whole, and the line under a video's title isn't bold any more.
