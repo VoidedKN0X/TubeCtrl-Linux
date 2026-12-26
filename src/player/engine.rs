@@ -380,6 +380,10 @@ impl Engine {
                 e.changed();
             }
         });
+        e.playbin.connect("source-setup", false, |args| {
+            crate::direct::source(&args[1].get::<gst::Element>().ok()?);
+            None
+        });
         // For the diagnostics log: the decoders and demuxers playbin3 plugged in.
         if let Some(bin) = e.playbin.downcast_ref::<gst::Bin>() {
             let (elements, gate) = (e.elements.clone(), e.gate.clone());

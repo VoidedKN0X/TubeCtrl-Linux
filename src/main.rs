@@ -17,6 +17,7 @@ macro_rules! hook {
 }
 
 mod data;
+mod direct;
 mod ext;
 mod haptic;
 mod i18n;
@@ -90,6 +91,8 @@ fn main() -> gtk::glib::ExitCode {
         data::guard::harden_process();
         yt::sandbox::child_main();
     }
+    // Before any thread is there.
+    direct::keep();
     tracing_subscriber::fmt()
         .with_env_filter(tracing_subscriber::EnvFilter::try_from_env("TUBECTRL_LOG").unwrap_or_else(|_| "warn".into()))
         .init();

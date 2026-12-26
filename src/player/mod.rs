@@ -5,6 +5,7 @@
 //! an endless spinner (from JellyCtrl). One player exists at a time; the watch page, the Shorts
 //! tab and the mini player all show it.
 
+mod bar;
 pub mod captions;
 pub mod diag;
 pub mod engine;

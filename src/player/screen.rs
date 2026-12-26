@@ -489,20 +489,12 @@ fn wire(win: &Window, p: &Rc<Player>, ui: &Rc<Ui>, down: gtk::Button, cc: gtk::B
                 show_controls(&ui, true);
             }
         });
-        let g = gtk::GestureClick::builder().button(0).propagation_phase(gtk::PropagationPhase::Capture).build();
         let (pw, scrub) = (Rc::downgrade(p), ui.scrub.clone());
-        g.connect_released(move |_, _, _, _| {
+        super::bar::when_let_go(&ui.seek, move || {
             if let (Some(p), Some(ms)) = (pw.upgrade(), scrub.take()) {
                 p.seek_to(ms);
             }
         });
-        let (pw, scrub) = (Rc::downgrade(p), ui.scrub.clone());
-        g.connect_stopped(move |_| {
-            if let (Some(p), Some(ms)) = (pw.upgrade(), scrub.take()) {
-                p.seek_to(ms);
-            }
-        });
-        ui.seek.add_controller(g);
     }
     // SponsorBlock segments and chapter marks on the seek bar.
     {
