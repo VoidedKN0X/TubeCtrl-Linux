@@ -141,6 +141,10 @@ deletes that entry.
 default, Reduce transparency), app lock (PIN with PBKDF2 and a keyring pepper, fingerprint through
 fprintd), settings backup/restore (JSON), English, Dutch, French and German.
 
+**Short vibrations** when you switch tabs, flip a switch, rate a video, subscribe or type your PIN;
+a firmer one when you hold a video and after a wrong PIN. They follow the phone's own feedback
+setting (feedbackd): on silent nothing vibrates. The app has no switch of its own for them.
+
 **When YouTube changes something** (it changes InnerTube often): every answer is parsed by walking
 it for the item shapes TubeCtrl knows (lockupViewModel, videoRenderer, shortsLockupViewModel,
 tileRenderer, …) wherever they sit, so moved shelves and new wrappers don't break screens; the
