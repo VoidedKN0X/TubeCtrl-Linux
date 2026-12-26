@@ -4,6 +4,10 @@ What changed in each release of TubeCtrl for Linux, newest first. Every release 
 
 This file follows the release list in the app's AppStream metadata (`data/com.vknxworks.TubeCtrl.metainfo.xml`), which is what GNOME Software shows.
 
+## v1.1.10 (2026-12-26)
+
+TubeCtrl now says so when something can't be saved, for example because the phone's storage is full, and tries again with the next change to your library. The PIN pages opened from Settings have a back button, and turning on fingerprint unlock asks for your PIN first. A page or video that another program asks for while TubeCtrl is locked waits until you unlock it, and only the last one asked for opens. Tried on the phone with made-up data and a stand-in for YouTube: a setting and a video for Watch later that couldn't be saved, saving the same video afterwards (still there after a restart), the PIN pages, and the update from 1.1.9 with a PIN. The fingerprint part was tried with a stand-in reader, not with a real finger.
+
 ## v1.1.9 (2026-12-26)
 
 After dragging the bar, a video goes to where you let go. It used to go on from an earlier place along the drag, while the time shown was the one you had chosen: seen on a phone with 1.1.8, for example 0:52 instead of 1:04, and right in this version, forward and back. With a proxy set on the phone (http_proxy), videos didn't play ("Playback got stuck"): the app hands the video to its player through an address on the phone itself, and that went to the proxy too. Seen on a phone with 1.1.8; they play now. Tried with stand-in videos on the phone, not with YouTube itself.
