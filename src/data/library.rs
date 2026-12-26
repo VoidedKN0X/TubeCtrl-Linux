@@ -274,15 +274,30 @@ fn write(l: &Library) {
     }
 }
 
-/// Writes what is still to be written (each time the newest). Also called when TubeCtrl quits.
-pub fn save() {
+/// Writes what is still to be written (each time the newest). Also called when TubeCtrl quits. False: it couldn't be
+/// saved, which is said (saved.rs); the next change, or quitting, tries it again.
+pub fn save() -> bool {
     let _one = WRITING.lock().unwrap_or_else(|e| e.into_inner());
-    let Some(j) = PENDING.lock().unwrap_or_else(|e| e.into_inner()).take() else { return };
+    let Some(j) = PENDING.lock().unwrap_or_else(|e| e.into_inner()).take() else { return true };
     let t = std::time::Instant::now();
     if let Err(e) = sealed::write(&path(), &j) {
         tracing::warn!("saving the library: {e}");
+        // (Unless something newer waits already.)
+        PENDING.lock().unwrap_or_else(|e| e.into_inner()).get_or_insert(j);
+        return crate::saved::tell(Err::<(), ()>(()));
     }
     tracing::debug!("library saved: {} bytes in {:?}", j.len(), t.elapsed());
+    true
+}
+
+/// [then] once the last change is on the disk; not when it couldn't be saved. (While the library can't be opened
+/// nothing is written yet: that is said on its own.)
+pub fn when_saved(then: impl FnOnce() + 'static) {
+    gtk::glib::spawn_future_local(async move {
+        if gtk::gio::spawn_blocking(save).await.unwrap_or(false) {
+            then();
+        }
+    });
 }
 
 /// A library that was written while the keyring was silent is sealed when the key is there (not on the main loop).

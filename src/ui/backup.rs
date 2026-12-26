@@ -147,11 +147,13 @@ pub fn restore(win: &Window) {
             }
             let w2 = w.clone();
             widgets::confirm(&w, t("Replace your settings?"), Some(t("Your settings will be replaced by the ones in the file. Your library and the app lock stay as they are.")), t("Replace"), true, move || {
-                prefs::save(&p);
+                let ok = prefs::save(&p);
                 crate::theme::apply(&p.theme);
                 crate::theme::set_options(p.wallpaper_colour, p.reduce_transparency);
                 crate::ui::blurbar::set_enabled(!p.reduce_transparency);
-                w2.toast(t("Settings restored"));
+                if ok {
+                    w2.toast(t("Settings restored"));
+                }
                 w2.pop();
                 crate::ui::settings::open(&w2);
             });
@@ -191,7 +193,8 @@ pub fn import(win: &Window) {
             let w2 = w.clone();
             widgets::confirm(&w, t("Import?"), Some(&body), t("Import"), false, move || {
                 let (a, b, c) = library::merge(lib.clone(), false);
-                w2.toast(&f("Imported {a0} subscriptions, {a1} videos, {a2} playlists", &[("a0", &a), ("a1", &b), ("a2", &c)]));
+                let w3 = w2.clone();
+                library::when_saved(move || w3.toast(&f("Imported {a0} subscriptions, {a1} videos, {a2} playlists", &[("a0", &a), ("a1", &b), ("a2", &c)])));
                 // Imported channels have IDs only: their names and pictures are looked up.
                 fill_channel_names(&w2);
             });
@@ -238,7 +241,8 @@ pub fn restore_library(win: &Window) {
                 let w2 = w.clone();
                 widgets::confirm(&w, t("Replace your library?"), Some(t("Your subscriptions, history, playlists and Watch later on this phone are replaced by the ones in the file.")), t("Replace"), true, move || {
                     library::merge(lib.clone(), true);
-                    w2.toast(t("Library restored"));
+                    let w3 = w2.clone();
+                    library::when_saved(move || w3.toast(t("Library restored")));
                 });
             }
         }

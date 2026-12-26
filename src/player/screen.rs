@@ -923,7 +923,8 @@ fn fill_details(ui: &Rc<Ui>, p: &Rc<Player>) {
         if let Some(c) = b.child().and_downcast::<adw::ButtonContent>() {
             c.set_icon_name(if added { "object-select-symbolic" } else { "preferences-system-time-symbolic" });
         }
-        w.toast(if added { t("Saved to Watch later") } else { t("Removed from Watch later") });
+        let w = w.clone();
+        crate::data::library::when_saved(move || w.toast(if added { t("Saved to Watch later") } else { t("Removed from Watch later") }));
     });
     actions.append(&save);
     let add = action_chip("list-add-symbolic", t("Save"));

@@ -202,10 +202,9 @@ pub fn read_fresh() -> Prefs {
     p
 }
 
-pub fn save(p: &Prefs) {
-    if let Ok(j) = serde_json::to_vec_pretty(p) {
-        let _ = crate::intact::write(&path(), &j);
-    }
+/// False: it couldn't be saved, which is said (saved.rs).
+pub fn save(p: &Prefs) -> bool {
+    let ok = crate::saved::json(p, |b| crate::intact::write(&path(), b));
     let _ = CACHE.try_with(|c| c.replace(Some(p.clone())));
     let list: Vec<_> = WATCHERS
         .try_with(|w| {
@@ -217,14 +216,20 @@ pub fn save(p: &Prefs) {
     for f in list {
         f(p);
     }
+    ok
 }
 
 /// Changes the settings with `f` and saves them.
 pub fn update(f: impl FnOnce(&mut Prefs)) -> Prefs {
+    change(f).0
+}
+
+/// As [update], and whether it was saved.
+pub fn change(f: impl FnOnce(&mut Prefs)) -> (Prefs, bool) {
     let mut p = load();
     f(&mut p);
-    save(&p);
-    p
+    let ok = save(&p);
+    (p, ok)
 }
 
 

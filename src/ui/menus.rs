@@ -64,7 +64,8 @@ pub fn video(win: &Window, v: &Video, ctx: &Ctx) {
         if in_wl { t("Remove from Watch later").into() } else { t("Save to Watch later").into() },
         Box::new(move || {
             let added = library::toggle_watch_later(&vv);
-            w.toast(if added { t("Saved to Watch later") } else { t("Removed from Watch later") });
+            let w = w.clone();
+            crate::data::library::when_saved(move || w.toast(if added { t("Saved to Watch later") } else { t("Removed from Watch later") }));
         }),
     ));
     let (w, vv) = (win.clone(), v.clone());
@@ -154,7 +155,8 @@ pub fn add_to_playlist(win: &Window, v: &Video) {
                 }
                 let id = library::new_playlist(&name);
                 library::add_to_playlist(&id, &vv);
-                w2.toast(&f("Added to {a0}", &[("a0", &name.trim())]));
+                let (w3, name) = (w2.clone(), name.trim().to_string());
+                library::when_saved(move || w3.toast(&f("Added to {a0}", &[("a0", &name)])));
             });
         }),
     ));
@@ -165,13 +167,15 @@ pub fn add_to_playlist(win: &Window, v: &Video) {
             if has { "object-select-symbolic" } else { "view-list-symbolic" },
             name,
             Box::new(move || {
-                if has {
+                let text = if has {
                     library::remove_from_playlist(&id, &vv.id);
-                    w.toast(&f("Removed from {a0}", &[("a0", &n2)]));
+                    f("Removed from {a0}", &[("a0", &n2)])
                 } else {
                     library::add_to_playlist(&id, &vv);
-                    w.toast(&f("Added to {a0}", &[("a0", &n2)]));
-                }
+                    f("Added to {a0}", &[("a0", &n2)])
+                };
+                let w = w.clone();
+                library::when_saved(move || w.toast(&text));
             }),
         ));
     }

@@ -90,8 +90,9 @@ fn fill(win: &Window, body: &gtk::Box) {
                 w2.toast(t("Use an https:// address"));
                 return;
             }
-            prefs::update(|p| p.sb_server = v);
-            w2.toast(t("Saved"));
+            if prefs::change(|p| p.sb_server = v).1 {
+                w2.toast(t("Saved"));
+            }
         });
     }));
     let (w, b) = (win.clone(), body.clone());

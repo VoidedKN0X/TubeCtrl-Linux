@@ -593,5 +593,6 @@
 "App lock: what it saved was damaged, so the lock is off now. Set a PIN again.": "App-vergrendeling: wat ervan was opgeslagen, was beschadigd, dus de vergrendeling staat nu uit. Stel opnieuw een pincode in.",
 "Settings: some are back to what they were at the start. Check them.": "Instellingen: sommige staan weer zoals in het begin. Kijk ze na.",
 "Library: some subscriptions, history or playlists may be missing.": "Bibliotheek: er kunnen abonnementen, geschiedenis of afspeellijsten ontbreken.",
-"This phone's keyring isn't answering, so nothing was exported or restored. Try again in a moment; if this keeps happening, restart the phone.": "De sleutelbos van deze telefoon antwoordt niet, dus er is niets geëxporteerd of hersteld. Probeer het zo opnieuw; blijft dit gebeuren, herstart dan de telefoon."
+"This phone's keyring isn't answering, so nothing was exported or restored. Try again in a moment; if this keeps happening, restart the phone.": "De sleutelbos van deze telefoon antwoordt niet, dus er is niets geëxporteerd of hersteld. Probeer het zo opnieuw; blijft dit gebeuren, herstart dan de telefoon.",
+"This couldn't be saved. Is this phone's storage full?": "Dit kon niet worden opgeslagen. Is de opslag van deze telefoon vol?"
 }

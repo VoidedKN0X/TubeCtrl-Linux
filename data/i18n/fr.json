@@ -598,5 +598,6 @@
 "App lock: what it saved was damaged, so the lock is off now. Set a PIN again.": "Verrouillage de l'appli : ses données étaient abîmées, le verrouillage est donc désactivé. Choisissez de nouveau un code PIN.",
 "Settings: some are back to what they were at the start. Check them.": "Paramètres : certains sont revenus à leur valeur de départ. Vérifiez-les.",
 "Library: some subscriptions, history or playlists may be missing.": "Bibliothèque : il peut manquer des abonnements, de l'historique ou des playlists.",
-"This phone's keyring isn't answering, so nothing was exported or restored. Try again in a moment; if this keeps happening, restart the phone.": "Le trousseau de ce téléphone ne répond pas, donc rien n'a été exporté ni restauré. Réessayez dans un instant ; si cela continue, redémarrez le téléphone."
+"This phone's keyring isn't answering, so nothing was exported or restored. Try again in a moment; if this keeps happening, restart the phone.": "Le trousseau de ce téléphone ne répond pas, donc rien n'a été exporté ni restauré. Réessayez dans un instant ; si cela continue, redémarrez le téléphone.",
+"This couldn't be saved. Is this phone's storage full?": "Cela n'a pas pu être enregistré. Le stockage de ce téléphone est-il plein ?"
 }

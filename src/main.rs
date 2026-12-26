@@ -24,6 +24,7 @@ mod i18n;
 mod intact;
 mod player;
 mod rt;
+mod saved;
 mod theme;
 mod ui;
 mod yt;

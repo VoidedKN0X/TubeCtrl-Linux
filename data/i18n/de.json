@@ -598,5 +598,6 @@
 "App lock: what it saved was damaged, so the lock is off now. Set a PIN again.": "App-Sperre: Was sie gespeichert hatte, war beschädigt, deshalb ist die Sperre jetzt aus. Lege wieder eine PIN fest.",
 "Settings: some are back to what they were at the start. Check them.": "Einstellungen: Einige sind wieder wie am Anfang. Prüfe sie.",
 "Library: some subscriptions, history or playlists may be missing.": "Mediathek: Einige Abos, Verlaufseinträge oder Playlists können fehlen.",
-"This phone's keyring isn't answering, so nothing was exported or restored. Try again in a moment; if this keeps happening, restart the phone.": "Der Schlüsselbund dieses Telefons antwortet nicht, deshalb wurde nichts exportiert oder wiederhergestellt. Versuche es gleich noch einmal; passiert das weiterhin, starte das Telefon neu."
+"This phone's keyring isn't answering, so nothing was exported or restored. Try again in a moment; if this keeps happening, restart the phone.": "Der Schlüsselbund dieses Telefons antwortet nicht, deshalb wurde nichts exportiert oder wiederhergestellt. Versuche es gleich noch einmal; passiert das weiterhin, starte das Telefon neu.",
+"This couldn't be saved. Is this phone's storage full?": "Das konnte nicht gespeichert werden. Ist der Speicher dieses Telefons voll?"
 }

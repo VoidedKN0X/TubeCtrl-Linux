@@ -264,8 +264,9 @@ fn youtube_group(win: &Window, s: &prefs::Prefs) -> Group {
                 w2.toast(t("The fallback instance needs an https:// address"));
                 return;
             }
-            update(|p| p.fallback_instance = v);
-            w2.toast(t("Saved"));
+            if prefs::change(|p| p.fallback_instance = v).1 {
+                w2.toast(t("Saved"));
+            }
         });
     });
     g.add(&r);
@@ -328,7 +329,8 @@ fn privacy_group(win: &Window, s: &prefs::Prefs) -> Group {
         );
         let w = win.clone();
         let fp2 = fp.clone();
-        // Turning it on needs a fingerprint match first.
+        crate::ui::lock::is_finger_row(&fp);
+        // Turning it on needs the PIN and a fingerprint match first.
         fp.connect_active_notify(move |r| {
             if r.is_active() == lock::biometric_enabled() {
                 return;
@@ -345,13 +347,7 @@ fn privacy_group(win: &Window, s: &prefs::Prefs) -> Group {
                     fp2.set_active(false);
                     return;
                 }
-                w.toast(t("Confirm your fingerprint"));
-                if crate::ui::lock::verify_fingerprint().await && lock::enable_biometric(&fingers.unwrap_or_default()) {
-                    w.toast(t("Saved"));
-                } else {
-                    w.toast(t("Couldn't set up fingerprint unlock"));
-                    fp2.set_active(false);
-                }
+                crate::ui::lock::before_fingerprint(&w, fingers.unwrap_or_default());
             });
         });
         g.add(&fp);
@@ -403,7 +399,8 @@ fn privacy_group(win: &Window, s: &prefs::Prefs) -> Group {
     let w = win.clone();
     g.add(&widgets::button_row(t("Clear search history"), None, Some("edit-clear-symbolic"), move || {
         library::update(|l| l.searches.clear());
-        w.toast(t("Done"));
+        let w = w.clone();
+        library::when_saved(move || w.toast(t("Done")));
     }));
     g
 }
