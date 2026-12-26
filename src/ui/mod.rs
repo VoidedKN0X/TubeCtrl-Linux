@@ -46,6 +46,9 @@ use window::Window;
 /// "history", "watch-later", "import", "backup-save", "backup-restore", "app-lock",
 /// "link/<address>", "comments/<id>".
 pub fn open_target(win: &Window, target: &str) {
+    if lock::opens_later(target) {
+        return;
+    }
     let (head, arg) = target.split_once('/').unwrap_or((target, ""));
     match head {
         "home" | "shorts" | "subscriptions" | "library" if arg.is_empty() => win.select_tab(head),
@@ -54,6 +57,8 @@ pub fn open_target(win: &Window, target: &str) {
             let (id, t) = arg.split_once('/').map(|(a, b)| (a, b.parse().ok())).unwrap_or((arg, None));
             crate::player::play(win, &Video { id: id.into(), ..Default::default() }, t);
         }
+        // (Tests only: it changes a setting.)
+        #[cfg(feature = "testhooks")]
         "audio" if !arg.is_empty() => {
             if let Some(p) = crate::player::active() {
                 p.audio_only.set(true);
@@ -70,6 +75,7 @@ pub fn open_target(win: &Window, target: &str) {
         "you" => you::open(win),
         "signin" => signin::open(win),
         "signin-browser" => signin::browser(win),
+        #[cfg(feature = "testhooks")]
         "signin-browser-cookies" => signin::browser_default(win),
         "signin-code" => signin::code(win),
         "settings" => settings::open(win),
@@ -94,6 +100,9 @@ pub fn open_target(win: &Window, target: &str) {
 
 /// Opens a YouTube link (from another app, the command line or the clipboard).
 pub fn open_link(win: &Window, link: &str) {
+    if lock::opens_later(&format!("link/{link}")) {
+        return;
+    }
     match crate::yt::links::parse(link) {
         Some(Target::Video(id, t)) => crate::player::play(win, &Video { id, ..Default::default() }, t),
         Some(Target::Short(id)) => shorts::open_one(win, &id),

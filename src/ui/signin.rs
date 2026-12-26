@@ -308,6 +308,7 @@ pub fn browser_signin(win: &Window, b: crate::data::browser_cookies::Browser) {
 
 /// Opens the browser sign-in for the default browser (TUBECTRL_PAGE=signin-browser-cookies), or
 /// the choice of installed ones.
+#[cfg(feature = "testhooks")]
 pub fn browser_default(win: &Window) {
     match crate::data::browser_cookies::default_browser() {
         Some(b) => browser_signin(win, b),
