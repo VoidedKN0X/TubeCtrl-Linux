@@ -4,6 +4,10 @@ What changed in each release of TubeCtrl for Linux, newest first. Every release 
 
 This file follows the release list in the app's AppStream metadata (`data/com.vknxworks.TubeCtrl.metainfo.xml`), which is what GNOME Software shows.
 
+## v1.1.9 (2026-12-26)
+
+After dragging the bar, a video goes to where you let go. It used to go on from an earlier place along the drag, while the time shown was the one you had chosen: seen on a phone with 1.1.8, for example 0:52 instead of 1:04, and right in this version, forward and back. With a proxy set on the phone (http_proxy), videos didn't play ("Playback got stuck"): the app hands the video to its player through an address on the phone itself, and that went to the proxy too. Seen on a phone with 1.1.8; they play now. Tried with stand-in videos on the phone, not with YouTube itself.
+
 ## v1.1.8 (2026-12-25)
 
 when the phone's keyring didn't answer, exporting your library could save a file without it, and restoring could report success although nothing was kept. Now neither happens in that state, and the app says why. A library you start while the keyring is silent is encrypted by itself once it answers; before, it could stay unencrypted. A damaged settings, library or lock file is kept under another name and you are told once; the app lock stays on. The keys of the PIN page no longer move when a message appears.

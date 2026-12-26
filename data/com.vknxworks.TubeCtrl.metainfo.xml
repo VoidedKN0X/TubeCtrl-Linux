@@ -68,6 +68,12 @@
     <content_attribute id="language-profanity">moderate</content_attribute>
   </content_rating>
   <releases>
+    <release version="1.1.9" date="2026-12-26">
+      <description>
+        <p>After dragging the bar, a video goes to where you let go. It used to go on from an earlier place along the drag, while the time shown was the one you had chosen: seen on a phone with 1.1.8, for example 0:52 instead of 1:04, and right in this version, forward and back. With a proxy set on the phone (http_proxy), videos didn't play ("Playback got stuck"): the app hands the video to its player through an address on the phone itself, and that went to the proxy too. Seen on a phone with 1.1.8; they play now. Tried with stand-in videos on the phone, not with YouTube itself.</p>
+      </description>
+      <url type="details">https://github.com/VoidedKN0X/TubeCtrl-Linux/releases/tag/v1.1.9</url>
+    </release>
     <release version="1.1.8" date="2026-12-25">
       <description>
         <p>When the phone's keyring didn't answer, exporting your library could save a file without it, and restoring could report success although nothing was kept. Now neither happens in that state, and the app says why. A library you start while the keyring is silent is encrypted by itself once it answers; before, it could stay unencrypted. A damaged settings, library or lock file is kept under another name and you are told once; the app lock stays on. The keys of the PIN page no longer move when a message appears.</p>
