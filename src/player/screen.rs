@@ -57,6 +57,8 @@ struct Ui {
     scrub: Rc<Cell<Option<i64>>>,
     updating: Rc<Cell<bool>>,
     details_key: RefCell<String>,
+    /// The video that was drawn last.
+    details_id: RefCell<String>,
     fullscreen: Cell<bool>,
 }
 
@@ -225,6 +227,7 @@ fn build(win: &Window, p: &Rc<Player>) -> Rc<Ui> {
         scrub: Rc::new(Cell::new(None)),
         updating: Rc::new(Cell::new(false)),
         details_key: RefCell::new(String::new()),
+        details_id: RefCell::default(),
         fullscreen: Cell::new(false),
     });
     wire(win, p, &ui, down, cc, gear, retry);
@@ -789,6 +792,13 @@ fn description_markup(desc: &str) -> String {
 
 fn fill_details(ui: &Rc<Ui>, p: &Rc<Player>) {
     let body = &ui.details_body;
+    // The same video drawn again stays where it is; another one starts at its title.
+    let id = p.video.borrow().as_ref().map(|v| v.id.clone()).unwrap_or_default();
+    if ui.details_id.replace(id.clone()) == id {
+        widgets::stay(body);
+    } else if let Some(sc) = body.ancestor(gtk::ScrolledWindow::static_type()).and_downcast::<gtk::ScrolledWindow>() {
+        sc.vadjustment().set_value(0.0);
+    }
     while let Some(c) = body.first_child() {
         body.remove(&c);
     }

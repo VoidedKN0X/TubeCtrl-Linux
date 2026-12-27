@@ -26,6 +26,15 @@ fn cache_file(url: &str) -> std::path::PathBuf {
     cache_dir().join(hex::encode(sha2::Sha256::digest(url.as_bytes())))
 }
 
+/// Whole or not at all: a picture that was cut off (a full phone, or the app ended) would be shown like that for days.
+fn keep(file: &std::path::Path, bytes: &[u8]) {
+    static NUMBER: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+    let beside = file.with_extension(format!("part{}", NUMBER.fetch_add(1, std::sync::atomic::Ordering::Relaxed)));
+    if std::fs::write(&beside, bytes).and_then(|()| std::fs::rename(&beside, file)).is_err() {
+        let _ = std::fs::remove_file(&beside);
+    }
+}
+
 /// Decoded pictures kept in memory, in bytes (a 1280×720 thumbnail is 3.7 MB decoded).
 const MEMORY_BUDGET: usize = 64 * 1024 * 1024;
 
@@ -79,7 +88,7 @@ pub async fn texture(url: String) -> Option<gdk::Texture> {
         }
         let b = r.bytes().await.ok()?.to_vec();
         let _ = std::fs::create_dir_all(cache_dir());
-        let _ = std::fs::write(&file, &b);
+        keep(&file, &b);
         Some(b)
     })
     .await?;
@@ -171,7 +180,7 @@ pub fn art(url: Option<&str>, width: i32, height: i32, placeholder: Option<&str>
     let ph = gtk::Box::builder().css_classes(["art-placeholder"]).hexpand(true).vexpand(true).build();
     match placeholder {
         Some(text) if !text.is_empty() => {
-            let l = gtk::Label::builder().label(text).wrap(true).lines(3).ellipsize(gtk::pango::EllipsizeMode::End).justify(gtk::Justification::Center).css_classes(["art-placeholder-text"]).hexpand(true).valign(gtk::Align::Center).build();
+            let l = gtk::Label::builder().label(text).wrap(true).wrap_mode(gtk::pango::WrapMode::WordChar).lines(3).ellipsize(gtk::pango::EllipsizeMode::End).justify(gtk::Justification::Center).css_classes(["art-placeholder-text"]).hexpand(true).valign(gtk::Align::Center).build();
             l.set_max_width_chars(12);
             ph.append(&l);
         }

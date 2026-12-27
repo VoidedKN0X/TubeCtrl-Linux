@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-only
 //! The app lock's secrets (LockVault.kt, the shared Ctrl series lock), on Linux.
 //!
-//! - A random 256-bit **vault key** encrypts the sign-ins. It is only in memory while the app is
-//!   unlocked and is wiped when it locks, so a locked app can't read its own sign-ins.
+//! - A random 256-bit **vault key** seals the key of the YouTube sign-in (signin_store.rs). It is only
+//!   in memory while the app is unlocked and is wiped when it locks. The sign-in itself, once read,
+//!   stays in memory for as long as TubeCtrl runs, so what plays goes on behind the lock screen.
 //! - The vault key is stored twice, encrypted:
 //!   - with a key made from your **PIN**: PBKDF2-HMAC-SHA256 (600 000 rounds) and then an HMAC with a
 //!     pepper kept in the keyring (not in the app's files), so a copy of the files isn't enough to guess it;
@@ -263,10 +264,22 @@ pub enum PinResult {
     /// The keyring answered and no longer has the key that goes with the PIN, or lock.json was
     /// deleted (see [reconcile]): no PIN can open the lock any more. Not a wrong PIN, and not counted.
     KeyGone,
+    /// The PIN was right, but the app locked while it was checked.
+    Locked,
 }
 
 /// Checks `pin` (slow on purpose; call it off the main thread). Every try is counted before it's checked.
 pub fn unlock_with_pin(pin: &str) -> PinResult {
+    check_pin(pin, || true)
+}
+
+/// The same for a question inside the app, made when it had been locked `at` times: the right PIN opens nothing when
+/// the lock came on meanwhile.
+pub fn confirm_with_pin(pin: &str, at: u32) -> PinResult {
+    check_pin(pin, || locks() == at)
+}
+
+fn check_pin(pin: &str, still: impl Fn() -> bool) -> PinResult {
     if lockout_remaining() > 0 {
         return PinResult::LockedOut;
     }
@@ -294,7 +307,16 @@ pub fn unlock_with_pin(pin: &str) -> PinResult {
     if fails > 1 || !MARKED.load(SeqCst) {
         save_mark();
     }
+    // Test hook: CTRL_TEST_SLOW_PIN=3 makes a check take that many seconds.
+    #[cfg(feature = "testhooks")]
+    if let Some(s) = std::env::var("CTRL_TEST_SLOW_PIN").ok().and_then(|v| v.parse().ok()) {
+        std::thread::sleep(std::time::Duration::from_secs(s));
+    }
     if let Ok(mut v) = VAULT_KEY.lock() {
+        // (Asked while it is held: locking counts first and then takes the key away.)
+        if !still() {
+            return PinResult::Locked;
+        }
         *v = Some(k);
     }
     PinResult::Ok
@@ -348,6 +370,16 @@ pub fn unlock_with_biometric() -> bool {
     true
 }
 
+/// Runs `f` with the vault key; None while the app is locked (or the lock is off).
+pub fn with_key<T>(f: impl FnOnce(&[u8; 32]) -> T) -> Option<T> {
+    let k = VAULT_KEY.lock().ok().and_then(|k| *k);
+    k.map(|mut k| {
+        let r = f(&k);
+        guard::wipe(&mut k);
+        r
+    })
+}
+
 /// How often the app was locked: a request from before that has ended.
 static LOCKS: AtomicU32 = AtomicU32::new(0);
 
@@ -370,10 +402,25 @@ pub fn close() {
 /// didn't answer and the lock is still on.
 #[must_use]
 pub fn disable() -> bool {
+    turn_off(|| true)
+}
+
+/// The same for a request made when the app had been locked `at` times: when the lock came on meanwhile, it stays on.
+pub fn disable_since(at: u32) -> bool {
+    turn_off(|| locks() == at)
+}
+
+fn turn_off(still: impl Fn() -> bool) -> bool {
     if !guard::mark_clear(crate::app_id()) {
         return false;
     }
-    if !FILE.turn_off() {
+    // Test hook: CTRL_TEST_SLOW_OFF=4 makes it take that many seconds.
+    #[cfg(feature = "testhooks")]
+    if let Some(s) = std::env::var("CTRL_TEST_SLOW_OFF").ok().and_then(|v| v.parse().ok()) {
+        std::thread::sleep(std::time::Duration::from_secs(s));
+    }
+    // (The keyring can take long to answer.)
+    if !still() || !FILE.turn_off() {
         save_mark();
         return false;
     }

@@ -47,6 +47,7 @@ impl Window {
             .height_request(294)
             .build();
         crate::ui::cover::install(&win, &overlay);
+        crate::ui::widgets::watch_press(&win);
         // Closing the window stops playback and quits, unless Background playback is on (then it
         // keeps playing, with the lock screen's media controls) or new-video checks keep TubeCtrl
         // running without a window (then nothing plays).
@@ -72,14 +73,7 @@ impl Window {
             crate::set_foreground(w.is_active() || w.is_visible());
             if w.is_active() {
                 crate::ui::lock::on_foreground();
-                // History sync (only when you turned it on): what you watched elsewhere, at most every quarter of an hour.
-                crate::data::history_sync::refresh(false, 1, |_| {});
-                // "Fetch videos with my account": the player code is made ready before the first video needs it.
-                if crate::data::prefs::load().account_fetch && crate::data::account::signed_in() {
-                    crate::rt::rt().spawn(async {
-                        let _ = crate::yt::playerjs::warm_up().await;
-                    });
-                }
+                in_front_signed_in();
             } else {
                 crate::ui::lock::on_background();
             }
@@ -228,7 +222,7 @@ impl Window {
         // Fewer characters a line when the text is large, or the message is measured wider than the screen,
         // too low for its lines, and the first and last line are cut off.
         let chars = (30.0 * 98304.0 / gtk::Settings::default().map_or(98304, |s| s.gtk_xft_dpi()).max(98304) as f64) as i32;
-        let label = gtk::Label::builder().label(t).wrap(true).wrap_mode(gtk::pango::WrapMode::WordChar).max_width_chars(chars).justify(gtk::Justification::Center).build();
+        let label = gtk::Label::builder().label(t).wrap(t.chars().count() as i32 > chars).wrap_mode(gtk::pango::WrapMode::WordChar).max_width_chars(chars).justify(gtk::Justification::Center).build();
         toast.set_custom_title(Some(&label));
         toast.set_timeout(4);
         // Over the floating tab bar (and the mini player on it) while the tabs show, not on it.
@@ -302,6 +296,7 @@ impl Window {
         // Pages that were open stay as they were.
         if self.0.nav.find_page("home").is_none() {
             self.show_main();
+            in_front_signed_in();
         }
     }
 
@@ -350,8 +345,30 @@ impl Window {
     }
 }
 
+/// In front, and at the first unlock (before it the sign-in can't be read).
+fn in_front_signed_in() {
+    // History sync (only when you turned it on): what you watched elsewhere, at most every quarter of an hour.
+    crate::data::history_sync::refresh(false, 1, |_| {});
+    // "Fetch videos with my account": the player code is made ready before the first video needs it.
+    if crate::data::prefs::load().account_fetch && crate::data::account::signed_in() {
+        crate::rt::rt().spawn(async {
+            let _ = crate::yt::playerjs::warm_up().await;
+        });
+    }
+}
+
 fn blank() -> adw::NavigationPage {
     adw::NavigationPage::builder().title("TubeCtrl").tag("blank").child(&gtk::Box::new(gtk::Orientation::Vertical, 0)).build()
+}
+
+/// Says once per start that Google ended the sign-in (yt::signed): the start page only leaves its part out.
+pub fn say_ended(text: &'static str) {
+    thread_local!(static SAID: std::cell::Cell<bool> = const { std::cell::Cell::new(false) });
+    let locked = crate::data::lock::enabled() && !crate::data::lock::is_open();
+    if let Some(w) = Window::current().filter(|w| !locked && w.widget().is_visible() && !SAID.get()) {
+        SAID.set(true);
+        w.toast(text);
+    }
 }
 
 /// Says once what of the app's own files couldn't be read.

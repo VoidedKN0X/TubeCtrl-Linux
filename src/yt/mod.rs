@@ -199,6 +199,7 @@ async fn call_with(endpoint: &str, client: &ClientSpec, mut body: Value, with_ac
     // Tests point InnerTube at a local mock (a test instance or cargo test only).
     let base = crate::hook!("TUBECTRL_INNERTUBE_BASE").ok().filter(|_| crate::test_mode() || cfg!(test)).unwrap_or_else(|| format!("https://{}", client.host));
     let url = format!("{base}/youtubei/v1/{endpoint}?prettyPrint=false");
+    let nr = crate::data::account::sign_in_nr();
     let auth = if with_account { crate::data::account::auth_headers(&client.key).await } else { vec![] };
     let signed = !auth.is_empty();
     let mut req = http()
@@ -224,7 +225,7 @@ async fn call_with(endpoint: &str, client: &ClientSpec, mut body: Value, with_ac
         // YouTube rotates the session cookies now and then: keep the new ones.
         let set: Vec<String> = r.headers().get_all("set-cookie").iter().filter_map(|v| v.to_str().ok().map(str::to_string)).collect();
         if !set.is_empty() {
-            let _ = tokio::task::spawn_blocking(move || crate::data::account::rotated(&set)).await;
+            let _ = tokio::task::spawn_blocking(move || crate::data::account::rotated(nr, &set)).await;
         }
     }
     let text = r.text().await?;
@@ -237,7 +238,7 @@ async fn call_with(endpoint: &str, client: &ClientSpec, mut body: Value, with_ac
     if signed {
         if let Some(ds) = v.pointer("/responseContext/mainAppWebResponseContext/datasyncId").and_then(Value::as_str) {
             let ds = ds.to_string();
-            let _ = tokio::task::spawn_blocking(move || crate::data::account::saw_datasync(&ds)).await;
+            let _ = tokio::task::spawn_blocking(move || crate::data::account::saw_datasync(nr, &ds)).await;
         }
     }
     Ok(v)
@@ -245,7 +246,15 @@ async fn call_with(endpoint: &str, client: &ClientSpec, mut body: Value, with_ac
 
 /// `call` as the signed-in client (web with cookies or TV with a token).
 pub async fn signed(endpoint: &str, body: Value) -> anyhow::Result<Value> {
-    call(endpoint, &clients::signed_in(), body).await
+    let known = crate::data::account::ended().await;
+    let answer = if known { Ok(Value::Null) } else { call(endpoint, &clients::signed_in(), body).await };
+    // (YouTube answers without the sign-in as if there were no account, and nothing said why it's all gone.)
+    if known || crate::data::account::ended().await {
+        let text = crate::i18n::t("YouTube no longer accepts the sign-in. Sign in again.");
+        gtk::glib::MainContext::default().invoke(move || crate::ui::window::say_ended(text));
+        return fail(text);
+    }
+    answer
 }
 
 /// `call` as the web client (search, channels, playlists, comments, related videos).

@@ -7,17 +7,19 @@
 //! - **with a code on another device**: the YouTube TV app's device sign-in (OAuth device flow):
 //!   you enter a code at google.com/device; requests then carry the TV app's access token.
 //!
-//! The cookies or tokens are kept only in the keyring (keys.rs), in memory while TubeCtrl runs,
-//! and are deleted by Sign out. TubeCtrl never asks for your password itself (Google's page
+//! The cookies or tokens are kept only in the keyring (signin_store.rs), in memory while TubeCtrl runs,
+//! and are deleted by Sign out. With the app lock on they are sealed there, and read after the first
+//! unlock; until then nobody is taken for signed in or out. TubeCtrl never asks for your password itself (Google's page
 //! does), never sees it, and never requests ads: signed-in requests are the same browse, next,
 //! like, subscription and playlist calls youtube.com makes; streams still come without ads.
 
-use std::sync::{Condvar, Mutex, MutexGuard};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
 
-use super::keys;
+use super::lock;
+use super::signin_store::{self as store, Counts, Key};
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
 #[serde(default)]
@@ -59,12 +61,43 @@ struct Kept {
     /// Counts the changes made here, and up to which one the keyring has them.
     changes: u64,
     saved: u64,
+    /// Counts sign-ins and sign-outs: an answer to a request of one before changes nothing.
+    nr: u64,
+    /// With the lock on: what seals the sign-in in the keyring.
+    key: Option<Arc<Key>>,
+    /// The item that doesn't count (signin_store.rs) is there too, or may be; deleted by [save].
+    rest: bool,
+    /// A sign-in is saved that can't be opened.
+    damaged: bool,
 }
 
-static KEPT: Mutex<Kept> = Mutex::new(Kept { account: None, known: false, since: None, failed: false, missed: false, changes: 0, saved: 0 });
+static KEPT: Mutex<Kept> = Mutex::new(Kept { account: None, known: false, since: None, failed: false, missed: false, changes: 0, saved: 0, nr: 0, key: None, rest: false, damaged: false });
 static ANSWERED: Condvar = Condvar::new();
-/// One write to the keyring at a time, each with the newest.
+/// One at a time reads, writes or deletes the sign-in in the keyring, each with the newest and as the lock is then.
 static SAVING: Mutex<()> = Mutex::new(());
+
+fn one_at_a_time() -> MutexGuard<'static, ()> {
+    SAVING.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+/// (Unit tests have no lock.)
+fn lock_on() -> bool {
+    !cfg!(test) && lock::enabled()
+}
+
+/// Locked, and not opened yet: the sign-in can't be read, and nothing is asked.
+fn behind_lock() -> bool {
+    lock_on() && !lock::is_open()
+}
+
+/// Test hook: TUBECTRL_TEST_DIE=<at> ends the app there, as if it was killed.
+fn die(_at: &str) {
+    #[cfg(feature = "testhooks")]
+    if crate::test_mode() && crate::hook!("TUBECTRL_TEST_DIE").is_ok_and(|v| v == _at) {
+        eprintln!("TEST dies: {_at}");
+        std::process::exit(9);
+    }
+}
 
 /// Nobody waits longer than this for the keyring (it may be asking for its password).
 const PATIENCE: Duration = Duration::from_secs(2);
@@ -111,7 +144,7 @@ fn ask() -> MutexGuard<'static, Kept> {
             k.known = true;
         }
     }
-    if !k.known && k.since.is_none() && !k.failed {
+    if !k.known && k.since.is_none() && !k.failed && !behind_lock() {
         k.since = Some(Instant::now());
         std::thread::spawn(fetch);
     }
@@ -119,30 +152,55 @@ fn ask() -> MutexGuard<'static, Kept> {
 }
 
 fn fetch() {
+    let one = one_at_a_time();
     // Signed out in a run that couldn't reach the keyring any more: that still counts.
     let out = noted("out");
-    let answer = if out { Ok(None) } else { keys::get_text(keys::ACCOUNT) };
+    let on = lock_on();
+    let mut vault = lock::with_key(|k| *k);
+    if on && vault.is_none() {
+        // Locked again meanwhile: read after the unlock.
+        kept().since = None;
+        ANSWERED.notify_all();
+        return;
+    }
+    let found = if out { None } else { Some(store::read(vault.as_ref().filter(|_| on), |t| parse(t).is_some())) };
+    if let Some(v) = vault.as_mut() {
+        super::guard::wipe(v);
+    }
     let mut k = kept();
     k.since = None;
     if !k.known {
-        match answer {
-            Ok(t) => {
-                k.account = t.and_then(|t| serde_json::from_str::<Account>(&t).ok()).filter(|a| a.is_valid());
+        match found {
+            None => {
                 k.known = true;
-                k.changes += out as u64;
-                if !out {
+                k.changes += 1;
+            }
+            Some(f) if f.counts == Counts::Unknown => k.failed = true,
+            Some(f) => {
+                k.account = f.text.as_deref().and_then(parse);
+                k.known = true;
+                k.key = f.key.map(Arc::new);
+                k.rest = f.rest;
+                k.damaged = f.counts == Counts::Damaged;
+                // From before the lock sealed it, or from before the lock: sealed below.
+                if on && f.counts == Counts::Plain {
+                    k.changes += 1;
+                    k.rest = true;
+                }
+                if !k.damaged {
                     note(k.account.is_some().then_some("in"));
                 }
             }
-            Err(()) => k.failed = true,
         }
     }
+    let unsaved = k.known && (k.changes != k.saved || k.rest);
     let (late, account, known) = (k.missed, k.account.is_some(), k.known);
     // (Still unknown: whoever missed it keeps waiting.)
     k.missed = late && !known;
     drop(k);
     ANSWERED.notify_all();
-    if out {
+    drop(one);
+    if unsaved {
         save();
     }
     if late || !known {
@@ -168,7 +226,7 @@ pub fn again() {
     kept().failed = false;
     let k = ask();
     // A change the keyring didn't take before.
-    if k.known && k.saved != k.changes {
+    if k.known && (k.saved != k.changes || k.rest) {
         std::thread::spawn(save);
     }
 }
@@ -205,7 +263,12 @@ pub fn unknown() -> bool {
 
 /// [unknown], and you were signed in the last time it did say.
 pub fn waiting() -> bool {
-    unknown() && noted("in")
+    unknown() && !behind_lock() && noted("in")
+}
+
+/// A sign-in is saved, and it can't be opened (damaged): kept until you sign in again or out.
+pub fn damaged() -> bool {
+    ask().damaged
 }
 
 /// The signed-in account. None: not signed in, or [unknown].
@@ -214,6 +277,9 @@ pub fn current() -> Option<Account> {
     loop {
         if k.known {
             return k.account.clone();
+        }
+        if behind_lock() {
+            return None;
         }
         let left = k.since.and_then(|s| PATIENCE.checked_sub(s.elapsed())).filter(|l| !l.is_zero());
         let Some(left) = left else {
@@ -228,36 +294,91 @@ pub fn signed_in() -> bool {
     current().is_some()
 }
 
-/// Brings the keyring in line with what is known here (nothing, when nothing is). Blocks.
+fn parse(text: &str) -> Option<Account> {
+    serde_json::from_str::<Account>(text).ok().filter(|a| a.is_valid())
+}
+
+fn text_of(a: &Account) -> String {
+    serde_json::to_string(a).unwrap_or_default()
+}
+
+/// Brings the keyring in line with what is known here (nothing, when nothing is). Blocks. False:
+/// not done; [again] tries it once more (with the lock on also after the next unlock).
 fn save() -> bool {
-    let _one = SAVING.lock().unwrap_or_else(|e| e.into_inner());
-    let (account, n) = {
+    let _one = one_at_a_time();
+    save_now()
+}
+
+/// The same for whoever is the one at a time.
+fn save_now() -> bool {
+    let (account, n, nr, key, rest, written) = {
         let k = kept();
         if !k.known {
             return false;
         }
-        if k.saved == k.changes {
+        (k.account.clone(), k.changes, k.nr, k.key.clone(), k.rest, k.saved == k.changes)
+    };
+    let Some(a) = account else {
+        // (A damaged one stays: that is no change made here.)
+        if written {
             return true;
         }
-        (k.account.clone(), k.changes)
-    };
-    let ok = match &account {
-        _ if cfg!(test) => true,
-        Some(a) => {
-            // (First: a new sign-in must never be taken for the one you signed out of.)
-            note(Some("in"));
-            keys::put_text(keys::ACCOUNT, serde_json::to_string(a).unwrap_or_default())
+        let gone = store::delete_both();
+        note((!gone).then_some("out"));
+        if gone {
+            let mut k = kept();
+            k.saved = n;
+            k.rest &= k.changes != n;
         }
-        None => {
-            let gone = keys::delete_text(keys::ACCOUNT);
-            note((!gone).then_some("out"));
-            gone
-        }
+        return gone;
     };
-    if ok {
+    // (Asked only now: the lock may have come on or gone off while others were saving.)
+    let on = lock_on();
+    // (With the lock on, only what was sealed is saved: before that the plain one is all there is.)
+    let written = written && (!on || key.is_some());
+    if !written {
+        // (First: a new sign-in must never be taken for the one you signed out of.)
+        note(Some("in"));
+        let text = text_of(&a);
+        match key {
+            _ if !on => {
+                if !store::put_plain(&text) {
+                    return false;
+                }
+            }
+            Some(k) => {
+                if !store::put_locked(&text, &k) {
+                    return false;
+                }
+            }
+            None => {
+                let new = lock::with_key(|v| {
+                    let k = Key::new(v);
+                    store::put_locked_checked(&text, &k, v).then_some(k)
+                });
+                // (None: locked now, so at the next unlock.)
+                let Some(new) = new.flatten() else { return false };
+                let mut k = kept();
+                // (Never for another sign-in than the one it was made for.)
+                if k.nr == nr {
+                    k.key = Some(Arc::new(new));
+                }
+            }
+        }
         kept().saved = n;
+        die("sealed");
     }
-    ok
+    // What counts is saved: the other one goes.
+    if (rest || !written) && kept().rest && (if on { store::delete_plain() } else { store::delete_locked() }) {
+        let mut k = kept();
+        k.rest &= k.changes != n;
+    }
+    true
+}
+
+/// Which sign-in this is, for [update_of].
+pub fn sign_in_nr() -> u64 {
+    kept().nr
 }
 
 /// Saves `a` in the keyring and uses it from now on.
@@ -267,15 +388,29 @@ pub fn set(a: Account) -> bool {
         k.account = Some(a);
         k.known = true;
         k.changes += 1;
+        k.nr += 1;
+        // (A new sign-in gets a new key.)
+        k.key = None;
+        k.rest = true;
+        k.damaged = false;
     }
     super::guard::ask_again();
     save()
 }
 
-/// Updates the account in memory and in the keyring (rotated cookies, a new token, the name).
+/// Updates the account in memory and in the keyring (the name).
 pub fn update(f: impl FnOnce(&mut Account)) {
+    update_of(sign_in_nr(), f);
+}
+
+/// The same for the answer to a request made with sign-in `nr` (rotated cookies, a new token): nothing
+/// when that one was signed out meanwhile.
+fn update_of(nr: u64, f: impl FnOnce(&mut Account)) {
     {
         let mut k = ask();
+        if k.nr != nr {
+            return;
+        }
         // On the newest, and all of it under one lock: two answers at once each keep their cookies.
         let Some(a) = k.account.as_mut() else { return };
         let before = a.clone();
@@ -288,6 +423,78 @@ pub fn update(f: impl FnOnce(&mut Account)) {
     save();
 }
 
+/// The keyring has said who is signed in (waits a moment for it).
+fn known_now() -> bool {
+    current().is_some() || !unknown()
+}
+
+/// Turns the app lock on with `pin`, and locks the sign-in with it. False: the lock is off as before. Slow; blocks.
+pub fn turn_on(pin: &str) -> bool {
+    if !known_now() {
+        return false;
+    }
+    let _one = one_at_a_time();
+    let signed_in = kept().account.is_some();
+    // One left from an earlier lock (its key is gone).
+    if signed_in && !store::delete_locked() {
+        return false;
+    }
+    if !lock::set_up(pin) {
+        return false;
+    }
+    die("on");
+    let at = lock::locks();
+    {
+        let mut k = kept();
+        k.key = None;
+        // (Locked already: sealed at the unlock.)
+        if k.account.is_none() || behind_lock() {
+            k.changes += k.account.is_some() as u64;
+            k.rest |= k.account.is_some();
+            return true;
+        }
+        k.changes += 1;
+        k.rest = true;
+    }
+    // Couldn't be sealed: the lock goes again, unless the keyring may hold the sign-in sealed with it.
+    // Then it stays, with this PIN, and [again] goes on with it. So it does when the app locked meanwhile.
+    save_now() || !(store::no_locked() && lock::disable_since(at))
+}
+
+/// Turns the app lock off when the app was locked `at` times, and puts the sign-in back as it was without
+/// a lock. False: the lock is still on, and the sign-in is locked. Blocks.
+pub fn turn_off(at: u32) -> bool {
+    if !known_now() {
+        return false;
+    }
+    let _one = one_at_a_time();
+    let (account, n, sealed) = {
+        let k = kept();
+        (k.account.clone(), k.changes, k.key.is_some())
+    };
+    let ready = account.as_ref().is_none_or(|a| store::put_plain_checked(&text_of(a)));
+    die("opened");
+    if !ready || !lock::disable_since(at) {
+        if account.is_some() {
+            // (Never the only one: without a key there is no locked one yet.)
+            kept().rest = !(sealed && store::delete_plain());
+        }
+        return false;
+    }
+    die("off");
+    let mut k = kept();
+    k.key = None;
+    if account.is_some() {
+        k.saved = n;
+        k.rest = true;
+        drop(k);
+        if store::delete_locked() {
+            kept().rest = false;
+        }
+    }
+    true
+}
+
 /// Signs out: forgets the cookies or tokens here and in the keyring (and asks Google to revoke a
 /// TV token). When the keyring doesn't answer now, it's deleted there as soon as it does.
 pub fn sign_out() {
@@ -295,6 +502,9 @@ pub fn sign_out() {
         let mut k = kept();
         k.known = true;
         k.changes += 1;
+        k.nr += 1;
+        k.key = None;
+        k.damaged = false;
         k.account.take()
     };
     note(Some("out"));
@@ -395,11 +605,11 @@ pub fn client_key() -> &'static str {
 }
 
 /// Keeps cookies YouTube rotated (Set-Cookie on a signed-in answer).
-pub fn rotated(set_cookies: &[String]) {
+pub fn rotated(nr: u64, set_cookies: &[String]) {
     if set_cookies.is_empty() {
         return;
     }
-    update(|a| {
+    update_of(nr, |a| {
         if a.kind != "cookies" {
             return;
         }
@@ -420,13 +630,13 @@ pub fn rotated(set_cookies: &[String]) {
 }
 
 /// Remembers the session ID from a signed-in answer's DATASYNC_ID ("delegated||user").
-pub fn saw_datasync(id: &str) {
+pub fn saw_datasync(nr: u64, id: &str) {
     let user = id.split("||").nth(1).unwrap_or("").to_string();
     if user.is_empty() {
         return;
     }
     if current().is_some_and(|a| a.kind == "cookies" && a.user_session_id != user) {
-        update(|a| a.user_session_id = user);
+        update_of(nr, |a| a.user_session_id = user);
     }
 }
 
@@ -489,14 +699,31 @@ pub async fn poll_device(code: &DeviceCode) -> anyhow::Result<Option<Account>> {
     Ok(Some(Account { kind: "oauth".into(), access_token: s("access_token"), refresh_token: s("refresh_token"), expires_at: now() + v.get("expires_in").and_then(|x| x.as_i64()).unwrap_or(3600) - 60, ..Default::default() }))
 }
 
+/// The refresh token Google said is over ("invalid_grant"): it never works again, so it isn't sent again.
+static OVER: tokio::sync::Mutex<String> = tokio::sync::Mutex::const_new(String::new());
+
+/// Google ended the sign-in made with a code, as far as was found out. It stays saved until you sign in or out.
+pub async fn ended() -> bool {
+    let over = OVER.lock().await;
+    !over.is_empty() && current().is_some_and(|a| a.kind == "oauth" && a.refresh_token == *over)
+}
+
 /// A valid TV access token (refreshed when it ran out).
 pub async fn access_token() -> Option<String> {
-    let a = current()?;
-    if a.kind != "oauth" {
-        return None;
-    }
-    if !a.access_token.is_empty() && now() < a.expires_at {
+    let good = |a: &Account| !a.access_token.is_empty() && now() < a.expires_at;
+    let a = current().filter(|a| a.kind == "oauth")?;
+    if good(&a) {
         return Some(a.access_token);
+    }
+    // (Several requests at once: one asks for a new token, the others wait for it.)
+    let mut over = OVER.lock().await;
+    let nr = sign_in_nr();
+    let a = current().filter(|a| a.kind == "oauth")?;
+    if good(&a) {
+        return Some(a.access_token);
+    }
+    if a.refresh_token.is_empty() || *over == a.refresh_token {
+        return None;
     }
     let r = crate::yt::http()
         .post(format!("{}/token", oauth_base()))
@@ -505,11 +732,15 @@ pub async fn access_token() -> Option<String> {
         .await
         .ok()?;
     let v: serde_json::Value = r.json().await.ok()?;
+    if v.get("error").and_then(|x| x.as_str()) == Some("invalid_grant") {
+        *over = a.refresh_token;
+        return None;
+    }
     let token = v.get("access_token").and_then(|x| x.as_str())?.to_string();
     let exp = now() + v.get("expires_in").and_then(|x| x.as_i64()).unwrap_or(3600) - 60;
     let t2 = token.clone();
     // Saved from the main thread side too: the keyring call blocks, so off the async thread.
-    let _ = tokio::task::spawn_blocking(move || update(|a| {
+    let _ = tokio::task::spawn_blocking(move || update_of(nr, |a| {
         a.access_token = t2;
         a.expires_at = exp;
     }))

@@ -3,7 +3,7 @@
 //! groups of rows with a label and footer, switches, choices, confirmations, empty and error states,
 //! chips, progress bars and the server chips.
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::future::Future;
 use std::rc::Rc;
 
@@ -13,6 +13,93 @@ use gtk::glib;
 use crate::i18n::t;
 use crate::rt;
 use crate::ui::window::Window;
+
+thread_local! {
+    static WAITING: std::cell::RefCell<Vec<std::rc::Weak<dyn Fn()>>> = const { std::cell::RefCell::new(vec![]) };
+    /// The lists that don't follow the focus until a key is pressed ([stay]).
+    static STILL: RefCell<Vec<glib::WeakRef<gtk::Viewport>>> = const { RefCell::new(vec![]) };
+    static PRESSED: std::cell::Cell<Option<std::time::Instant>> = const { std::cell::Cell::new(None) };
+}
+
+/// Sees when a finger or a mouse button goes down on the window and up again, and takes nothing.
+pub fn watch_press(win: &impl IsA<gtk::Widget>) {
+    use gtk::gdk::EventType::*;
+    let c = gtk::EventControllerLegacy::new();
+    c.set_propagation_phase(gtk::PropagationPhase::Capture);
+    c.connect_event(|_, e| {
+        match e.event_type() {
+            ButtonPress | TouchBegin => PRESSED.set(Some(std::time::Instant::now())),
+            ButtonRelease | TouchEnd | TouchCancel => {
+                PRESSED.set(None);
+                draw_waiting();
+            }
+            // With a keyboard the lists follow the focus again, before the key moves it.
+            KeyPress => {
+                for v in STILL.with(|l| l.take()).iter().filter_map(|v| v.upgrade()) {
+                    v.set_scroll_to_focus(true);
+                }
+            }
+            _ => {}
+        }
+        glib::Propagation::Proceed
+    });
+    win.add_controller(c);
+}
+
+/// What waited for the finger, once the click itself is dealt with. That takes a moment: a switch slides over
+/// first and only then says that it was tapped, and one that is gone by then says nothing. 300 ms are enough for that.
+fn draw_waiting() {
+    glib::timeout_add_local_once(std::time::Duration::from_millis(300), || {
+        for draw in WAITING.with(|l| l.take()) {
+            if let Some(draw) = draw.upgrade() {
+                after_press(&draw);
+            }
+        }
+    });
+}
+
+/// `draw`, which makes what is in `inside` anew, as [after_press] runs it; the list stays where it is.
+pub fn gently(inside: &impl IsA<gtk::Widget>, draw: Rc<dyn Fn()>) -> Rc<dyn Fn()> {
+    let inside = inside.upcast_ref::<gtk::Widget>().downgrade();
+    let draw: Rc<dyn Fn()> = Rc::new(move || {
+        if let Some(w) = inside.upgrade() {
+            stay(&w);
+        }
+        draw();
+    });
+    Rc::new(move || after_press(&draw))
+}
+
+/// Call this before the rows in `inside` are made anew. The row you tapped goes, the focus moves to the first row,
+/// and the list would follow it to the top. (Until a key is pressed.)
+pub fn stay(inside: &impl IsA<gtk::Widget>) {
+    if let Some(v) = inside.ancestor(gtk::Viewport::static_type()).and_downcast::<gtk::Viewport>() {
+        if v.is_scroll_to_focus() {
+            v.set_scroll_to_focus(false);
+            STILL.with(|l| l.borrow_mut().push(v.downgrade()));
+        }
+    }
+}
+
+/// A finger is on the window. (One that never went up, as far as the window saw, counts for 15 s.)
+fn pressed() -> bool {
+    PRESSED.get().is_some_and(|t| t.elapsed().as_secs() < 15)
+}
+
+/// Runs `draw`, which makes a page's cards anew: now, or as soon as no finger is down. (The button under the finger would go
+/// with its card, and that tap did nothing.)
+fn after_press(draw: &Rc<dyn Fn()>) {
+    if !pressed() {
+        return draw();
+    }
+    let draw = Rc::downgrade(draw);
+    WAITING.with(|l| {
+        let mut l = l.borrow_mut();
+        if !l.iter().any(|d| d.ptr_eq(&draw)) {
+            l.push(draw);
+        }
+    });
+}
 
 /// Space under a tab's content for the floating tab bar.
 pub const BOTTOM_CLEARANCE: i32 = 88;
@@ -94,7 +181,7 @@ impl Group {
         title_l.set_visible(title.is_some());
         let list = gtk::ListBox::builder().selection_mode(gtk::SelectionMode::None).css_classes(["boxed-list"]).build();
         list.add_css_class("group-body");
-        let footer = gtk::Label::builder().wrap(true).xalign(0.0).css_classes(["group-footer"]).visible(false).build();
+        let footer = gtk::Label::builder().wrap(true).wrap_mode(gtk::pango::WrapMode::WordChar).xalign(0.0).css_classes(["group-footer"]).visible(false).build();
         root.append(&title_l);
         root.append(&list);
         root.append(&footer);
@@ -226,7 +313,7 @@ pub fn choose<T: Clone + PartialEq + 'static>(win: &Window, title: &str, body: O
     body_box.set_margin_end(12);
     body_box.set_margin_bottom(18);
     if let Some(b) = body {
-        body_box.append(&gtk::Label::builder().label(b).wrap(true).xalign(0.0).css_classes(["dim-label"]).build());
+        body_box.append(&gtk::Label::builder().label(b).wrap(true).wrap_mode(gtk::pango::WrapMode::WordChar).xalign(0.0).css_classes(["dim-label"]).build());
     }
     body_box.append(&list);
     let sc = gtk::ScrolledWindow::builder().hscrollbar_policy(gtk::PolicyType::Never).propagate_natural_height(true).max_content_height(560).child(&body_box).build();
@@ -551,6 +638,20 @@ pub fn hrail(child: &impl IsA<gtk::Widget>) -> gtk::ScrolledWindow {
     // the page first); the window's [install_hswipe] scrolls it instead.
     sw.set_kinetic_scrolling(false);
     sw
+}
+
+/// A sideways list that is made anew starts where the one before it stood (`place`).
+pub fn rail_at(r: &gtk::ScrolledWindow, place: &Rc<Cell<f64>>) {
+    let (a, at) = (r.hadjustment(), place.get());
+    if at > 0.0 {
+        if let Some(c) = r.child().and_then(|v| v.first_child()) {
+            stay(&c);
+        }
+        // Before its first layout, which keeps this place as far as the list reaches.
+        a.configure(at, 0.0, at + 1.0, 0.0, 0.0, 1.0);
+    }
+    let place = place.clone();
+    a.connect_value_changed(move |a| place.set(a.value()));
 }
 
 /// Touch swipes on sideways lists ([hrail]) inside vertically scrolling pages. A GtkScrolledWindow

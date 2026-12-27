@@ -341,13 +341,12 @@ fn privacy_group(win: &Window, s: &prefs::Prefs) -> Group {
             }
             let (w, fp2) = (w.clone(), fp2.clone());
             rt::spawn_local(async move {
-                let fingers = crate::ui::lock::fingers().await;
-                if fingers.as_deref().is_none_or(str::is_empty) {
+                if !crate::data::fprint::available().await {
                     w.toast(t("Set up a fingerprint on this phone first"));
                     fp2.set_active(false);
                     return;
                 }
-                crate::ui::lock::before_fingerprint(&w, fingers.unwrap_or_default());
+                crate::ui::lock::before_fingerprint(&w);
             });
         });
         g.add(&fp);

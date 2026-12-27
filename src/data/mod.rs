@@ -3,7 +3,10 @@ pub mod away;
 pub mod account;
 pub mod browser_cookies;
 pub mod defaults;
+#[cfg(test)]
+pub mod fake_keyring;
 pub mod import;
+pub mod fprint;
 pub mod guard;
 pub mod history_sync;
 pub mod keys;
@@ -14,5 +17,7 @@ pub(crate) use crate::intact;
 pub mod network;
 pub mod notifier;
 pub mod prefs;
+pub mod save_as;
 pub mod sealed;
 pub mod seen;
+pub mod signin_store;

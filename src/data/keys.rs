@@ -2,7 +2,7 @@
 //! Keys kept in the keyring (gnome-keyring through org.freedesktop.secrets), the Linux
 //! stand-in for the Android Keystore: the app lock's pepper and fingerprint keys (the series'
 //! LockVault), each 32 random bytes, made the first time and never replaced, and the YouTube
-//! sign-in (account.rs); TUBECTRL_TEST=1 uses items of its own.
+//! sign-in (signin_store.rs); TUBECTRL_TEST=1 uses items of its own.
 
 use std::collections::HashMap;
 use std::sync::Mutex;
@@ -27,6 +27,7 @@ fn label(kind: &str) -> String {
 /// worker): on a thread and runtime of its own, as the shared one may have every worker waiting on
 /// the keyring. Err: it didn't answer or refused, or not within `wait`; then nothing is known
 /// about the item.
+#[cfg(not(test))]
 fn ask(kind: &'static str, what: Secret, wait: Duration) -> Result<Option<Vec<u8>>, ()> {
     std::thread::spawn(move || {
         let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().map_err(|_| ())?;
@@ -34,6 +35,11 @@ fn ask(kind: &'static str, what: Secret, wait: Duration) -> Result<Option<Vec<u8
     })
     .join()
     .map_err(|_| ())?
+}
+
+#[cfg(test)]
+fn ask(kind: &'static str, what: Secret, _wait: Duration) -> Result<Option<Vec<u8>>, ()> {
+    super::fake_keyring::ask(kind, "", what)
 }
 
 /// Long enough to type the keyring's password.
@@ -126,9 +132,9 @@ pub fn put_text(kind: &'static str, text: String) -> bool {
 }
 
 /// The secret text stored as `kind`. Ok(None): the keyring answered and has none. Err: it didn't
-/// answer, so whether there is one isn't known.
+/// answer, so whether there is one isn't known. (One that isn't text is a damaged one, not a silent keyring.)
 pub fn get_text(kind: &'static str) -> Result<Option<String>, ()> {
-    ask(kind, Secret::Get, PROMPT)?.map(|b| String::from_utf8(b).map_err(|_| ())).transpose()
+    Ok(ask(kind, Secret::Get, PROMPT)?.map(|b| String::from_utf8_lossy(&b).into_owned()))
 }
 
 /// True once the keyring has said it's gone.

@@ -520,6 +520,8 @@
 "Your YouTube history couldn't be read: {a0}": "Dein YouTube-Verlauf konnte nicht gelesen werden: {a0}",
 "Your settings are already the same as in that file": "Deine Einstellungen sind schon dieselben wie in dieser Datei",
 "Your settings will be replaced by the ones in the file. Your library and the app lock stay as they are.": "Deine Einstellungen werden durch die aus der Datei ersetzt. Deine Mediathek und die App-Sperre bleiben, wie sie sind.",
+"Your saved sign-in can't be opened": "Deine gespeicherte Anmeldung lässt sich nicht öffnen",
+"It's damaged, and is kept until you sign in again or sign out": "Sie ist beschädigt und bleibt erhalten, bis du dich neu anmeldest oder abmeldest",
 "Your sign-in can't be read now": "Deine Anmeldung kann gerade nicht gelesen werden",
 "Your stuff": "Deine Sachen",
 "Your subscriptions, history, playlists and Watch later on this phone are replaced by the ones in the file.": "Deine Abos, dein Verlauf, deine Playlists und „Später ansehen“ auf diesem Telefon werden durch die aus der Datei ersetzt.",

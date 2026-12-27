@@ -203,7 +203,7 @@ fn rail(win: &Window, videos: &[Video]) -> gtk::ScrolledWindow {
         card.add_css_class("rail-card");
         let (thumb, _) = cards::thumbnail(win, v, cards::Thumb::Row(200));
         card.append(&thumb);
-        card.append(&gtk::Label::builder().label(&v.title).xalign(0.0).wrap(true).lines(2).ellipsize(gtk::pango::EllipsizeMode::End).max_width_chars(20).css_classes(["row-title"]).build());
+        card.append(&gtk::Label::builder().label(&v.title).xalign(0.0).wrap(true).wrap_mode(gtk::pango::WrapMode::WordChar).lines(2).ellipsize(gtk::pango::EllipsizeMode::End).max_width_chars(20).css_classes(["row-title"]).build());
         let btn = gtk::Button::builder().child(&card).css_classes(["card-button"]).valign(gtk::Align::Start).build();
         let (w, v) = (win.clone(), v.clone());
         btn.connect_clicked(move |_| crate::player::play(&w, &v, None));

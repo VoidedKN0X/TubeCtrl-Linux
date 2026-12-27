@@ -125,7 +125,8 @@ inside bubblewrap namespaces where available, with a memory and a time limit. It
 code and the scrambled values, never anything of your account. No captcha is solved and no device
 attestation is faked. The cookies or
 tokens are kept only in the keyring (gnome-keyring), follow YouTube's cookie rotation, and are
-deleted by Sign out (a TV token is also revoked). TubeCtrl never sees your password.
+deleted by Sign out (a TV token is also revoked). With the app lock on they are also encrypted
+with a key that only your PIN or fingerprint opens, and are read after the first unlock. TubeCtrl never sees your password.
 
 **Links**: "Use as default for YouTube links" (vnd.youtube: and youtube: links); optionally "Web
 links too" (see the last section); youtube.com, youtu.be, m.youtube.com, music.youtube.com,

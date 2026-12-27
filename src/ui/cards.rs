@@ -268,7 +268,12 @@ fn clickable(win: &Window, content: &gtk::Box, v: &Video, ctx: &Ctx) -> gtk::Wid
             g.set_propagation_phase(gtk::PropagationPhase::Bubble);
         }
     }
-    // Long press: the same menu as ⋮.
+    menu_on_hold(win, &b, v, ctx);
+    b.upcast()
+}
+
+/// Long press: the same menu as ⋮ (and not the tap as well).
+pub fn menu_on_hold(win: &Window, b: &gtk::Button, v: &Video, ctx: &Ctx) {
     let lp = gtk::GestureLongPress::new();
     let (w, v2, c2) = (win.clone(), v.clone(), ctx.clone());
     lp.connect_pressed(move |g, _, _| {
@@ -277,7 +282,6 @@ fn clickable(win: &Window, content: &gtk::Box, v: &Video, ctx: &Ctx) -> gtk::Wid
         crate::ui::menus::video(&w, &v2, &c2);
     });
     b.add_controller(lp);
-    b.upcast()
 }
 
 /// Opens a video: a Short in the Shorts player, anything else on the watch page (in the queue
@@ -513,7 +517,7 @@ impl Endless {
         spin.set_size_request(28, 28);
         spin.set_halign(gtk::Align::Center);
         let spinner: gtk::Widget = spin.upcast();
-        let note = gtk::Label::builder().wrap(true).justify(gtk::Justification::Center).css_classes(["dim-label", "list-end"]).build();
+        let note = gtk::Label::builder().wrap(true).wrap_mode(gtk::pango::WrapMode::WordChar).justify(gtk::Justification::Center).css_classes(["dim-label", "list-end"]).build();
         let button = gtk::Button::builder().css_classes(["pill"]).halign(gtk::Align::Center).build();
         tail_box.append(&spinner);
         tail_box.append(&note);

@@ -53,6 +53,12 @@ fn account_group(win: &Window) -> gtk::Widget {
                 add_sign_in(&g);
             }
         }
+        None if account::damaged() => {
+            g.add(&widgets::row(t("Your saved sign-in can't be opened"), Some(t("It's damaged, and is kept until you sign in again or sign out")), Some("dialog-warning-symbolic")));
+            add_sign_in(&g);
+            let w = win.clone();
+            g.add(&widgets::button_row(t("Sign out"), None, Some("system-log-out-symbolic"), move || crate::ui::signin::sign_out(&w)));
+        }
         None => add_sign_in(&g),
     }
     g.root.clone().upcast()
@@ -75,12 +81,13 @@ fn fill_top(win: &Window, body: &gtk::Box) {
     hero.set_margin_start(20);
     hero.set_margin_end(20);
     hero.set_margin_top(6);
-    hero.append(&gtk::Label::builder().label(t("Time SponsorBlock saved you")).xalign(0.0).wrap(true).css_classes(["hero-label"]).build());
+    hero.append(&gtk::Label::builder().label(t("Time SponsorBlock saved you")).xalign(0.0).wrap(true).wrap_mode(gtk::pango::WrapMode::WordChar).css_classes(["hero-label"]).build());
     hero.append(&gtk::Label::builder().label(minutes(lib.stats.sb_saved_ms)).xalign(0.0).css_classes(["big-number", "numeric"]).build());
-    hero.append(&gtk::Label::builder().label(p("{n} segment skipped", "{n} segments skipped", lib.stats.sb_skips as i64, &[])).xalign(0.0).css_classes(["hero-sub"]).build());
+    hero.append(&gtk::Label::builder().label(p("{n} segment skipped", "{n} segments skipped", lib.stats.sb_skips as i64, &[])).xalign(0.0).wrap(true).css_classes(["hero-sub"]).build());
     hero.set_visible(!locked);
     body.append(&hero);
-    let stats = gtk::Box::new(gtk::Orientation::Horizontal, 12);
+    // (Below each other where their words don't fit beside each other: large text.)
+    let stats = adw::WrapBox::builder().child_spacing(12).line_spacing(8).wrap_policy(adw::WrapPolicy::Minimum).justify(adw::JustifyMode::Fill).justify_last_line(true).build();
     stats.add_css_class("ctrl-card");
     stats.set_margin_start(20);
     stats.set_margin_end(20);
@@ -112,7 +119,7 @@ pub fn open(win: &Window) {
             let Some(slot) = slot.upgrade() else { return };
             // Again when something of it changed: also when the keyring answers late.
             let who = account::current().map(|a| (a.kind, a.name, a.handle, a.avatar));
-            let now = Some((who, account::unknown(), library::locked(), library::with(|l| [l.stats.sb_saved_ms, l.stats.sb_skips as i64, l.history.len() as i64, l.subscriptions.len() as i64, l.playlists.len() as i64, l.watch_later.len() as i64])));
+            let now = Some((who, (account::unknown(), account::damaged()), library::locked(), library::with(|l| [l.stats.sb_saved_ms, l.stats.sb_skips as i64, l.history.len() as i64, l.subscriptions.len() as i64, l.playlists.len() as i64, l.watch_later.len() as i64])));
             if *shown.borrow() != now {
                 shown.replace(now);
                 while let Some(c) = slot.first_child() {
@@ -123,7 +130,8 @@ pub fn open(win: &Window) {
         }
     };
     fill();
-    library::watch(&slot, fill);
+    let again = widgets::gently(&slot, std::rc::Rc::new(fill));
+    library::watch(&slot, move || again());
 
     let g = Group::new(None);
     let w = win.clone();
@@ -171,7 +179,7 @@ pub fn open(win: &Window) {
     body.append(&sub);
     for s in [f("TubeCtrl {a0} · VKNXWorks", &[("a0", &env!("CARGO_PKG_VERSION"))]).to_uppercase(), "AD-FREE · ACCOUNT-FREE · TELEMETRY-FREE · AARCH64".to_string()] {
         // Wraps (centred) when large text makes it wider than the screen.
-        body.append(&gtk::Label::builder().label(s).css_classes(["ctrl-label"]).wrap(true).justify(gtk::Justification::Center).margin_top(10).margin_start(20).margin_end(20).build());
+        body.append(&gtk::Label::builder().label(s).css_classes(["ctrl-label"]).wrap(true).wrap_mode(gtk::pango::WrapMode::WordChar).justify(gtk::Justification::Center).margin_top(10).margin_start(20).margin_end(20).build());
     }
     let (page, _) = widgets::page(t("You"), &widgets::scroll(&body));
     win.push(&page);

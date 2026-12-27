@@ -111,7 +111,8 @@ pub fn try_keyring() {
 }
 
 pub fn page(win: &Window) -> adw::NavigationPage {
-    let stack = adw::ViewStack::new();
+    // (A page that is not shown says nothing about how wide the shown one is.)
+    let stack = adw::ViewStack::builder().hhomogeneous(false).build();
     let tabs: [(&'static str, &'static str, &'static str); 4] = [
         ("home", t("Home"), "go-home-symbolic"),
         ("shorts", t("Shorts"), "tube-shorts-symbolic"),

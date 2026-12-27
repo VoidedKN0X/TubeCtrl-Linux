@@ -29,7 +29,7 @@ fn header(win: &Window, cp: &ChannelPage) -> gtk::Box {
     let text = gtk::Box::new(gtk::Orientation::Vertical, 2);
     text.set_valign(gtk::Align::Center);
     text.set_hexpand(true);
-    text.append(&gtk::Label::builder().label(&c.name).xalign(0.0).wrap(true).css_classes(["channel-name"]).build());
+    text.append(&gtk::Label::builder().label(&c.name).xalign(0.0).wrap(true).wrap_mode(gtk::pango::WrapMode::WordChar).css_classes(["channel-name"]).build());
     let meta: Vec<&str> = [c.handle.as_str(), c.subscribers.as_str(), c.video_count.as_str()].into_iter().filter(|s| !s.is_empty()).collect();
     if !meta.is_empty() {
         text.append(&gtk::Label::builder().label(meta.join(" · ")).xalign(0.0).wrap(true).css_classes(["card-subtitle"]).build());

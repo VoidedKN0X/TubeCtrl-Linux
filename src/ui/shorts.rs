@@ -112,7 +112,7 @@ impl Shorts {
         let channel = gtk::Label::builder().label(&v.channel).xalign(0.0).ellipsize(gtk::pango::EllipsizeMode::End).css_classes(["shorts-channel"]).build();
         sub_box.append(&channel);
         info.append(&sub_box);
-        let title = gtk::Label::builder().label(&v.title).xalign(0.0).wrap(true).lines(3).ellipsize(gtk::pango::EllipsizeMode::End).css_classes(["shorts-title"]).build();
+        let title = gtk::Label::builder().label(&v.title).xalign(0.0).wrap(true).wrap_mode(gtk::pango::WrapMode::WordChar).lines(3).ellipsize(gtk::pango::EllipsizeMode::End).css_classes(["shorts-title"]).build();
         info.append(&title);
         root.add_overlay(&info);
         // Right: like, dislike, comments, share, more.

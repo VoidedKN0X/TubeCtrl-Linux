@@ -63,7 +63,8 @@ fn finish(win: &Window, a: Account) {
     crate::rt::spawn_local(async move {
         let a2 = a.clone();
         let saved = crate::rt::run(async move { tokio::task::spawn_blocking(move || account::set(a2)).await.unwrap_or(false) }).await;
-        if !saved {
+        // (Locked meanwhile: it's saved at the unlock.)
+        if !saved && !crate::ui::lock::shut() {
             w.toast(t("Couldn't open the keyring to keep your sign-in safe."));
         }
         match crate::rt::run(crate::yt::me::about()).await {
@@ -149,7 +150,7 @@ pub fn browser(win: &Window) {
     }
     settings.set_enable_developer_extras(false);
     let view = webkit6::WebView::builder().network_session(&session).settings(&settings).vexpand(true).hexpand(true).build();
-    let status = gtk::Label::builder().label(t("Loading Google's sign-in page…")).xalign(0.0).wrap(true).css_classes(["dim-label", "caption"]).margin_start(20).margin_end(20).margin_bottom(6).build();
+    let status = gtk::Label::builder().label(t("Loading Google's sign-in page…")).xalign(0.0).wrap(true).wrap_mode(gtk::pango::WrapMode::WordChar).css_classes(["dim-label", "caption"]).margin_start(20).margin_end(20).margin_bottom(6).build();
     let root = gtk::Box::new(gtk::Orientation::Vertical, 0);
     root.append(&status);
     root.append(&view);
@@ -340,7 +341,7 @@ pub fn code(win: &Window) {
             }
         };
         stack.append(&widgets::text(&f("On another phone or computer, open {a0} and enter this code:", &[("a0", &code.verification_url)]), &[]));
-        stack.append(&gtk::Label::builder().label(&code.user_code).selectable(true).wrap(true).css_classes(["device-code", "accent-text"]).build());
+        stack.append(&gtk::Label::builder().label(&code.user_code).selectable(true).wrap(true).wrap_mode(gtk::pango::WrapMode::WordChar).css_classes(["device-code", "accent-text"]).build());
         let copy = gtk::Button::builder().label(t("Copy the code")).css_classes(["pill"]).halign(gtk::Align::Center).build();
         let (w2, c2) = (w.clone(), code.user_code.clone());
         copy.connect_clicked(move |_| widgets::copy(&w2, &c2));

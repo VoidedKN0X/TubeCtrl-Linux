@@ -99,7 +99,7 @@ fn save_file(win: &Window, title: &str, name: &str, text: String, done: &'static
     let w = win.clone();
     d.save(Some(win.widget()), gtk::gio::Cancellable::NONE, move |r| {
         let Ok(file) = r else { return };
-        let ok = file.path().is_some_and(|path| std::fs::write(path, &text).is_ok());
+        let ok = file.path().is_some_and(|path| crate::data::save_as::write(&path, text.as_bytes()).is_ok());
         w.toast(if ok { done } else { t("Couldn't save the file") });
     });
 }
@@ -147,7 +147,7 @@ pub fn restore(win: &Window) {
             }
             let w2 = w.clone();
             widgets::confirm(&w, t("Replace your settings?"), Some(t("Your settings will be replaced by the ones in the file. Your library and the app lock stay as they are.")), t("Replace"), true, move || {
-                let ok = prefs::save(&p);
+                let ok = prefs::change(|x| *x = p.clone()).1;
                 crate::theme::apply(&p.theme);
                 crate::theme::set_options(p.wallpaper_colour, p.reduce_transparency);
                 crate::ui::blurbar::set_enabled(!p.reduce_transparency);

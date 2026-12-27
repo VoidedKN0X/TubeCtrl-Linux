@@ -21,21 +21,19 @@ fn rail(win: &Window, videos: &[Video]) -> gtk::ScrolledWindow {
         card.add_css_class("rail-card");
         let (thumb, _) = cards::thumbnail(win, v, cards::Thumb::Row(168));
         card.append(&thumb);
-        card.append(&gtk::Label::builder().label(&v.title).xalign(0.0).wrap(true).lines(2).ellipsize(gtk::pango::EllipsizeMode::End).max_width_chars(16).css_classes(["row-title"]).build());
+        card.append(&gtk::Label::builder().label(&v.title).xalign(0.0).wrap(true).wrap_mode(gtk::pango::WrapMode::WordChar).lines(2).ellipsize(gtk::pango::EllipsizeMode::End).max_width_chars(16).css_classes(["row-title"]).build());
         card.append(&gtk::Label::builder().label(&v.channel).xalign(0.0).ellipsize(gtk::pango::EllipsizeMode::End).max_width_chars(16).css_classes(["card-subtitle"]).build());
         let btn = gtk::Button::builder().child(&card).css_classes(["card-button"]).valign(gtk::Align::Start).build();
         let (w, v2) = (win.clone(), v.clone());
         btn.connect_clicked(move |_| cards::open_video(&w, &v2, &Ctx::History));
-        let lp = gtk::GestureLongPress::new();
-        let (w, v2) = (win.clone(), v.clone());
-        lp.connect_pressed(move |_, _, _| crate::ui::menus::video(&w, &v2, &Ctx::History));
-        btn.add_controller(lp);
+        cards::menu_on_hold(win, &btn, v, &Ctx::History);
         b.append(&btn);
     }
     crate::ui::widgets::hrail(&b)
 }
 
-fn fill(win: &Window, body: &gtk::Box) {
+/// `place`: where the sideways history row stands.
+fn fill(win: &Window, body: &gtk::Box, place: &std::rc::Rc<std::cell::Cell<f64>>) {
     while let Some(c) = body.first_child() {
         body.remove(&c);
     }
@@ -69,10 +67,12 @@ fn fill(win: &Window, body: &gtk::Box) {
     body.append(&head);
     if lib.history.is_empty() {
         let msg = if crate::data::prefs::load().history_enabled { t("Videos you watch show up here.") } else { t("Watch history is off (Settings).") };
-        body.append(&gtk::Label::builder().label(msg).xalign(0.0).wrap(true).margin_start(20).margin_end(20).css_classes(["dim-label"]).build());
+        body.append(&gtk::Label::builder().label(msg).xalign(0.0).wrap(true).wrap_mode(gtk::pango::WrapMode::WordChar).margin_start(20).margin_end(20).css_classes(["dim-label"]).build());
     } else {
         let recent: Vec<Video> = lib.history.iter().take(12).map(|h| h.video.clone()).collect();
-        body.append(&rail(win, &recent));
+        let r = rail(win, &recent);
+        widgets::rail_at(&r, place);
+        body.append(&r);
     }
     let g = widgets::Group::new(None);
     let w = win.clone();
@@ -140,9 +140,11 @@ pub fn account_list(win: &Window, title: &str, which: &str) {
 pub fn tab(win: &Window) -> gtk::Widget {
     let body = widgets::column();
     body.set_margin_bottom(widgets::BOTTOM_CLEARANCE);
-    fill(win, &body);
+    let place = std::rc::Rc::new(std::cell::Cell::new(0.0));
+    fill(win, &body, &place);
     let (w, b) = (win.clone(), body.clone());
-    library::watch(&body, move || fill(&w, &b));
+    let again = widgets::gently(&body, std::rc::Rc::new(move || fill(&w, &b, &place)));
+    library::watch(&body, move || again());
     synced(win, widgets::scroll(&body)).upcast()
 }
 
@@ -208,7 +210,8 @@ fn list_page(win: &Window, title: &str, synced_too: bool, empty: (&'static str, 
         }
     };
     fill();
-    library::watch(&stack, fill);
+    let again = widgets::gently(&stack, std::rc::Rc::new(fill));
+    library::watch(&stack, move || again());
     body.append(&stack);
     let list = widgets::scroll(&body);
     if synced_too { widgets::page(title, &synced(win, list)) } else { widgets::page(title, &list) }

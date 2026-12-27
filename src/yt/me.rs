@@ -295,6 +295,8 @@ mod mock_tests {
                     r#"{"contents":[{"addToPlaylistRenderer":{"playlists":[{"playlistAddToOptionRenderer":{"playlistId":"PLmine","title":{"simpleText":"Mine"},"containsSelectedVideos":"ALL"}}]}}]}"#.to_string()
                 } else if path.contains("/device/code") {
                     r#"{"device_code":"DEV","user_code":"ABC-DEF-GHI","expires_in":1800,"interval":5,"verification_url":"https://www.google.com/device"}"#.to_string()
+                } else if path.contains("/token") && body.contains("refresh_token=1%2F%2Fover") {
+                    r#"{"error":"invalid_grant","error_description":"Bad Request"}"#.to_string()
                 } else if path.contains("/token") {
                     r#"{"access_token":"ya29.mock","expires_in":3600,"refresh_token":"1//refresh","token_type":"Bearer"}"#.to_string()
                 } else if path.contains("edit_playlist") {
@@ -394,6 +396,13 @@ mod mock_tests {
             assert!(tv.body.contains(r#""clientName":"TVHTML5""#));
             assert!(!tv.headers.to_lowercase().contains("sapisidhash"));
             drop(l);
+            // Google ended the sign-in: asked for once, every request says so, and it stays saved.
+            account::set(Account { kind: "oauth".into(), refresh_token: "1//over".into(), ..Default::default() });
+            for _ in 0..3 {
+                assert_eq!(super::home().await.unwrap_err().to_string(), crate::i18n::t("YouTube no longer accepts the sign-in. Sign in again."));
+            }
+            assert_eq!(log.lock().unwrap().iter().filter(|r| r.path.contains("/token") && r.body.contains("over")).count(), 1);
+            assert!(account::signed_in() && account::ended().await);
             account::sign_out();
             assert!(!account::signed_in());
         });

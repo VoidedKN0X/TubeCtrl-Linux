@@ -224,6 +224,8 @@ button.like-side:disabled { opacity: 1; color: inherit; }
 button.like-side.rated { color: var(--ctrl-accent-text); }
 /* Messages sit above the floating tab bar, and above the mini player when it shows. */
 toastoverlay.above-bar > toast { margin-bottom: 76px; }
+/* A message of many lines keeps its words inside: as round as on one line, not a circle at its ends. */
+toastoverlay > toast { border-radius: 26px; }
 toastoverlay.above-mini > toast { margin-bottom: 148px; }
 
 /* The row under an endless list (cards.rs): "That's all for now", or why the next page didn't come. */

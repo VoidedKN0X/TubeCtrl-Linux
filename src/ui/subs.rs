@@ -305,6 +305,7 @@ pub fn manage(win: &Window) {
         }
     };
     fill();
-    library::watch(&body, fill);
+    let again = widgets::gently(&body, Rc::new(fill));
+    library::watch(&body, move || again());
     win.push(&page);
 }
