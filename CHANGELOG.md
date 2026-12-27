@@ -4,6 +4,13 @@ What changed in each release of TubeCtrl for Linux, newest first. Every release 
 
 This file follows the release list in the app's AppStream metadata (`data/com.vknxworks.TubeCtrl.metainfo.xml`), which is what GNOME Software shows.
 
+## v1.1.12 (2026-12-27)
+
+Subscribe on a channel in the search results subscribes; it opened the channel instead.
+- **Fixed:** The history, Watch later and playlists loaded up to 300 pictures at once. They come as you scroll now.
+- **Fixed:** The queue under a video no longer moves down when the comments button arrives.
+- **Changed:** Manage, above your subscriptions, stays in view beside the channels. With large text it was cut off.
+
 ## v1.1.11 (2026-12-27)
 
 When the app lock comes on while your PIN is being checked or while "Turn off app lock" is still at work, the lock now stays on and the PIN is asked again; before, the lock could go off anyway (found by reading the code). Unlocking with your fingerprint: the app asks for your finger on every lock while it is in front, stops asking when you leave it, and tries once more when another program has the reader. Before, the reader could stay busy after you left, so that nothing else could use it. When the app locks while you are changing your PIN and a finger opens it again, the current PIN is asked first once more; before, a new PIN could be set without it. When you turn on "Unlock with fingerprint" and leave Settings before you touch the reader, the question for your finger ends; before, it went on, and a later touch still turned it on. A setting you change now counts everywhere in the app at once. A picture that was only half saved, for example because the phone's storage was full, is no longer shown like that for days. With the app lock on, your YouTube sign-in is now locked with your PIN as well, from the first unlock after this update; with the lock off nothing changes. If the saved sign-in is damaged, the app says so and you can sign in again. When Google has ended a sign-in made with a code, it is asked for only once instead of at every request, and the app says once that you need to sign in again. The delete key of the PIN page has a name for screen readers. Short messages at the bottom are no longer broken inside a word, and long ones stay inside their frame. A list stays where it was after you do something with one of its videos. The next video of the queue starts with its title in view. A long press on a video in a sideways row only opens its menu; in 1.1.10 it could open the video too. With very large text, pages are no longer wider than the screen: long words go on a second line.
