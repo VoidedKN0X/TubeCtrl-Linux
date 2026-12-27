@@ -65,6 +65,8 @@ pub struct Player {
     pub streams: RefCell<Option<Streams>>,
     pub choice: RefCell<Option<Choice>>,
     pub watch: RefCell<Option<WatchInfo>>,
+    /// The page around the video didn't load.
+    pub watch_failed: Cell<bool>,
     pub votes: RefCell<Option<crate::ext::Votes>>,
     pub segments: RefCell<Vec<Segment>>,
     /// Segments not to skip again (undone, or "skip once" done).
@@ -164,6 +166,7 @@ fn ensure(win: &Window) -> Option<Rc<Player>> {
         streams: RefCell::new(None),
         choice: RefCell::new(None),
         watch: RefCell::new(None),
+        watch_failed: Cell::new(false),
         votes: RefCell::new(None),
         segments: RefCell::new(vec![]),
         skipped: RefCell::new(HashSet::new()),
@@ -649,6 +652,7 @@ impl Player {
             });
         }
         if self.mode.get() == Mode::Video {
+            self.watch_failed.set(false);
             let (me, id) = (self.clone(), id.to_string());
             rt::spawn_local(async move {
                 let r = rt::run(async move { crate::yt::watch::info(&id).await }).await;
@@ -658,7 +662,11 @@ impl Player {
                             me.watch.replace(Some(w));
                             me.changed();
                         }
-                        Err(e) => tracing::warn!("watch page: {e}"),
+                        Err(e) => {
+                            tracing::warn!("watch page: {e}");
+                            me.watch_failed.set(true);
+                            me.changed();
+                        }
                     }
                 }
             });

@@ -740,10 +740,11 @@ fn refresh(ui: &Rc<Ui>, p: &Rc<Player>) {
     }
     // The details: rebuilt only when what they show changed.
     let key = format!(
-        "{}|{}|{}|{}|{}|{}|{}",
+        "{}|{}|{}|{}|{}|{}|{}|{}",
         v.as_ref().map(|v| v.id.as_str()).unwrap_or(""),
         v.as_ref().map(|v| v.title.len()).unwrap_or(0),
         p.watch.borrow().is_some(),
+        p.watch_failed.get(),
         p.votes.borrow().is_some(),
         p.queue.borrow().len(),
         p.index.get(),
@@ -980,16 +981,25 @@ fn fill_details(ui: &Rc<Ui>, p: &Rc<Player>) {
         line.append(&cards::subscribe_button(&cid, &cname, avatar, true));
         pad.append(&line);
     }
-    // Comments.
+    // Comments. While the page loads the card is there already, so that what's below doesn't move then.
+    let comments_card = |label: &str| {
+        let b = gtk::Button::builder().css_classes(["comments-card"]).build();
+        let row = gtk::Box::new(gtk::Orientation::Horizontal, 10);
+        row.append(&gtk::Image::from_icon_name("chat-message-new-symbolic"));
+        row.append(&gtk::Label::builder().label(label).xalign(0.0).hexpand(true).css_classes(["row-title"]).build());
+        row.append(&gtk::Image::from_icon_name("go-next-symbolic"));
+        b.set_child(Some(&row));
+        b
+    };
+    if watch.is_none() && !p.watch_failed.get() && p.mode.get() == Mode::Video {
+        let b = comments_card(t("Comments"));
+        b.set_sensitive(false);
+        pad.append(&b);
+    }
     if let Some(w) = watch.as_ref() {
         if let Some(tok) = &w.comments_token {
             let label = if w.comment_count.is_empty() { t("Comments").to_string() } else { f("Comments {a0}", &[("a0", &w.comment_count)]) };
-            let b = gtk::Button::builder().css_classes(["comments-card"]).build();
-            let row = gtk::Box::new(gtk::Orientation::Horizontal, 10);
-            row.append(&gtk::Image::from_icon_name("chat-message-new-symbolic"));
-            row.append(&gtk::Label::builder().label(label).xalign(0.0).hexpand(true).css_classes(["row-title"]).build());
-            row.append(&gtk::Image::from_icon_name("go-next-symbolic"));
-            b.set_child(Some(&row));
+            let b = comments_card(&label);
             let (win2, tok, count) = (win.clone(), tok.clone(), w.comment_count.clone());
             b.connect_clicked(move |_| crate::ui::comments::open(&win2, &tok, &count));
             pad.append(&b);

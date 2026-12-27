@@ -106,7 +106,14 @@ pub fn thumbnail(win: &Window, v: &Video, kind: Thumb) -> (gtk::Widget, gtk::Pic
         Thumb::Row(w) => (16.0 / 9.0, w, w * sc, false),
         Thumb::Short(w) => (9.0 / 16.0, w, (if w > 0 { w } else { 180 }) * sc * 16 / 9, true),
     };
-    images::load_chain(&pic, thumb_chain(v, px, vertical));
+    {
+        let (pic, urls) = (pic.downgrade(), thumb_chain(v, px, vertical));
+        crate::ui::near::load(move || {
+            if let Some(pic) = pic.upgrade() {
+                images::load_chain(&pic, urls);
+            }
+        });
+    }
     o.add_overlay(&pic);
     if !vertical {
         if let Some(b) = fmt::badge(v) {
@@ -258,16 +265,20 @@ fn register(v: &Video, title: &gtk::Label, pic: &gtk::Picture) {
     }
 }
 
-fn clickable(win: &Window, content: &gtk::Box, v: &Video, ctx: &Ctx) -> gtk::Widget {
-    let b = gtk::Button::builder().child(content).css_classes(["card-button"]).build();
-    let (w, v2, c2) = (win.clone(), v.clone(), ctx.clone());
-    b.connect_clicked(move |_| open_video(&w, &v2, &c2));
-    // A button takes the tap on its way in, so before the ⋮ button inside it: its turn comes after.
+/// A button takes the tap on its way in, so before the ⋮ or Subscribe button inside it: its turn comes after.
+fn tap_after_inside(b: &gtk::Button) {
     for c in b.observe_controllers().iter::<glib::Object>().flatten() {
         if let Ok(g) = c.downcast::<gtk::GestureClick>() {
             g.set_propagation_phase(gtk::PropagationPhase::Bubble);
         }
     }
+}
+
+fn clickable(win: &Window, content: &gtk::Box, v: &Video, ctx: &Ctx) -> gtk::Widget {
+    let b = gtk::Button::builder().child(content).css_classes(["card-button"]).build();
+    let (w, v2, c2) = (win.clone(), v.clone(), ctx.clone());
+    b.connect_clicked(move |_| open_video(&w, &v2, &c2));
+    tap_after_inside(&b);
     menu_on_hold(win, &b, v, ctx);
     b.upcast()
 }
@@ -316,6 +327,7 @@ pub fn channel_row(win: &Window, c: &Channel) -> gtk::Widget {
     row.append(&text);
     row.append(&subscribe_button(&c.id, &c.name, c.avatar.clone(), true));
     let b = gtk::Button::builder().child(&row).css_classes(["card-button"]).build();
+    tap_after_inside(&b);
     let (w, id) = (win.clone(), c.id.clone());
     b.connect_clicked(move |_| crate::ui::channel::open(&w, &id));
     b.upcast()
@@ -887,6 +899,9 @@ pub fn video_list(win: &Window, videos: &[Video], big: bool, ctx: impl Fn(usize)
     // (Asked only when there is a first video: a caller's `ctx` may index its own list.)
     let shelf = big || (!videos.is_empty() && ctx(0) == Ctx::Plain);
     let mut shelf_done = false;
+    /// Longer lists than this load their pictures as you scroll.
+    const LONG: usize = 30;
+    let near = crate::ui::near::Near::default();
     for (i, v) in videos.iter().enumerate() {
         if shelf && v.short && shorts.len() < videos.len() {
             if !shelf_done {
@@ -896,8 +911,14 @@ pub fn video_list(win: &Window, videos: &[Video], big: bool, ctx: impl Fn(usize)
             continue;
         }
         let c = ctx(i);
-        list.append(&if big { video_card(win, v, &c) } else { video_row(win, v, &c) });
+        if videos.len() > LONG {
+            // A playlist or the history: each picture once its row is near.
+            list.append(&near.row(|| if big { video_card(win, v, &c) } else { video_row(win, v, &c) }));
+        } else {
+            list.append(&if big { video_card(win, v, &c) } else { video_row(win, v, &c) });
+        }
     }
+    near.watch(&list);
     dearrow(videos);
     list
 }

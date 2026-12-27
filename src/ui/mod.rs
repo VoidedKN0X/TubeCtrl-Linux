@@ -21,6 +21,7 @@ pub mod cover;
 pub mod covered;
 pub mod lock;
 pub mod menus;
+pub mod near;
 pub mod playlist;
 pub mod pull;
 pub mod sb_settings;

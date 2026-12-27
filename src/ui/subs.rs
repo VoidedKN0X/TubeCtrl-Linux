@@ -95,8 +95,15 @@ fn channels_row(win: &Window) -> gtk::Widget {
     let all = gtk::Button::builder().label(t("Manage")).css_classes(["lib-chip"]).valign(gtk::Align::Center).build();
     let w = win.clone();
     all.connect_clicked(move |_| manage(&w));
-    b.append(&all);
-    crate::ui::widgets::hrail(&b).upcast()
+    // Beside the channels, not after the last of them: there it was out of sight.
+    all.set_margin_end(20);
+    b.set_margin_end(10);
+    let rail = crate::ui::widgets::hrail(&b);
+    rail.set_hexpand(true);
+    let line = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+    line.append(&rail);
+    line.append(&all);
+    line.upcast()
 }
 
 /// The account's channels along the top (loaded in the background).
