@@ -463,6 +463,12 @@ pub fn empty(icon: &str, title: &str, body: Option<&str>) -> adw::StatusPage {
             if p.vscrollbar_policy() != gtk::PolicyType::Never {
                 inner.set_vscrollbar_policy(gtk::PolicyType::Never);
             }
+        } else if s.ancestor(adw::ViewStack::static_type()).is_some() {
+            // On a tab: with little height its last line or button would stay behind the floating tab bar.
+            match s.child() {
+                Some(c) => c.set_margin_bottom(BOTTOM_CLEARANCE),
+                None => s.set_child(Some(&gtk::Box::builder().height_request(BOTTOM_CLEARANCE).build())),
+            }
         }
     });
     s
