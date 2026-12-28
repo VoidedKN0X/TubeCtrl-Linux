@@ -112,7 +112,7 @@ pub fn try_keyring() {
 
 pub fn page(win: &Window) -> adw::NavigationPage {
     // (A page that is not shown says nothing about how wide the shown one is.)
-    let stack = adw::ViewStack::builder().hhomogeneous(false).build();
+    let stack = adw::ViewStack::builder().hhomogeneous(false).vhomogeneous(false).build();
     let tabs: [(&'static str, &'static str, &'static str); 4] = [
         ("home", t("Home"), "go-home-symbolic"),
         ("shorts", t("Shorts"), "tube-shorts-symbolic"),
@@ -152,6 +152,7 @@ pub fn page(win: &Window) -> adw::NavigationPage {
     // again when it stops (blurbar v5 tracker), instead of a GPU round trip every frame.
     track_tab_list(&bar_blur, &stack);
     bottom.append(&bar_blur);
+    crate::ui::room::bar(win.widget(), &bar_blur);
     let overlay = gtk::Overlay::new();
     overlay.set_child(Some(&stack));
     overlay.add_overlay(&bottom);
