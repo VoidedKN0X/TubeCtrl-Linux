@@ -970,7 +970,7 @@ fn fill_details(ui: &Rc<Ui>, p: &Rc<Player>) {
         txt.set_valign(gtk::Align::Center);
         txt.append(&gtk::Label::builder().label(&cname).xalign(0.0).ellipsize(gtk::pango::EllipsizeMode::End).css_classes(["row-title"]).build());
         if let Some(s) = watch.as_ref().map(|w| w.subscribers.clone()).filter(|s| !s.is_empty()) {
-            txt.append(&gtk::Label::builder().label(s).xalign(0.0).css_classes(["card-subtitle"]).build());
+            txt.append(&gtk::Label::builder().label(s).xalign(0.0).ellipsize(gtk::pango::EllipsizeMode::End).css_classes(["card-subtitle"]).build());
         }
         row.append(&txt);
         let chb = gtk::Button::builder().child(&row).css_classes(["card-button"]).hexpand(true).build();
