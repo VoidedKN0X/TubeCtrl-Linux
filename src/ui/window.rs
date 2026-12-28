@@ -47,6 +47,7 @@ impl Window {
             .height_request(294)
             .build();
         crate::ui::cover::install(&win, &overlay);
+        crate::ui::calm::dialogs(&win);
         crate::ui::widgets::watch_press(&win);
         // Closing the window stops playback and quits, unless Background playback is on (then it
         // keeps playing, with the lock screen's media controls) or new-video checks keep TubeCtrl

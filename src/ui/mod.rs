@@ -18,6 +18,7 @@ pub mod home;
 pub mod images;
 pub mod library;
 pub mod cover;
+pub mod calm;
 pub mod covered;
 pub mod lock;
 pub mod menus;
