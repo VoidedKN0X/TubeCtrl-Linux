@@ -94,6 +94,9 @@ fn main() -> gtk::glib::ExitCode {
     }
     // Before any thread is there.
     direct::keep();
+    // The main thread owns the main context from here on: a thread that is ready before run() starts would take it otherwise, and the app wouldn't open.
+    let context = gtk::glib::MainContext::default();
+    let _main = context.acquire();
     tracing_subscriber::fmt()
         .with_env_filter(tracing_subscriber::EnvFilter::try_from_env("TUBECTRL_LOG").unwrap_or_else(|_| "warn".into()))
         .init();
