@@ -4,6 +4,16 @@ What changed in each release of TubeCtrl for Linux, newest first. Every release 
 
 This file follows the release list in the app's AppStream metadata (`data/com.vknxworks.TubeCtrl.metainfo.xml`), which is what GNOME Software shows.
 
+## v1.1.16 (2026-12-29)
+
+Swiping to the right over a video looks for a later moment, also with a quick swipe. Before, a quick swipe closed the video. Swiping from the edge of the screen still goes back.
+
+Comments scroll when your finger starts on their text, and a description scrolls when it starts on a link. Before, the finger marked the text or held on to the link. With a mouse you still mark and copy text.
+
+The strips beside the tab bar and the small player no longer swallow taps: what you see there opens, and the list scrolls from there.
+
+Checked on a PC with the phone's system, a made-up YouTube and a stand-in for the touch screen: looking for a moment slowly and quickly in both directions, swiping back from the edge, scrolling comments and the description from their text and links, taps on a time and a #tag, the strips beside the tab bar, marking and copying text with the mouse, typing in low windows at normal and twice the text size, and 100 starts in a row. Checked on a Fairphone 6, also with a made-up YouTube: the update from 1.1.14 with an app PIN, a wrong PIN, a video, its description and its comments. Not tried: a real finger, and the real YouTube with an account.
+
 ## v1.1.15 (2026-12-29)
 
 Swiping to the right over a video looks for a later moment, also with a quick swipe. Before, a quick swipe closed the video. Swiping from the edge of the screen still goes back.
