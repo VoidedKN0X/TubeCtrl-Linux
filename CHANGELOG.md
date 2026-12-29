@@ -4,6 +4,16 @@ What changed in each release of TubeCtrl for Linux, newest first. Every release 
 
 This file follows the release list in the app's AppStream metadata (`data/com.vknxworks.TubeCtrl.metainfo.xml`), which is what GNOME Software shows.
 
+## v1.1.13 (2026-12-29)
+
+Typing with the phone on its side: when the keyboard leaves only a low strip of the window, the search keeps its field and the cursor in sight; the tab bar and the small player step aside meanwhile. A question you type in keeps the cursor when the keyboard opens.
+
+With large text, long answers, a channel's line, Subscriptions, Library and empty pages are shown whole. The results of your last search leave the phone's memory when a new search starts.
+
+The PIN of the app lock and your sign-in are kept more carefully: when the phone's storage is full or its keyring doesn't take a new PIN, TubeCtrl says so and your old PIN keeps working. Both also stay when the phone's keyring service, gnome-keyring, is replaced by its successor oo7. A rare case in which the app wouldn't have opened is gone; it was found by reading the code and never seen in TubeCtrl.
+
+Found by testing on a PC with the phone's system, and checked there with made-up videos: typing in windows as low as the keyboard leaves, at normal and twice the text size, all pages upright and sideways, and 100 starts in a row. Checked on a Fairphone 6, also with made-up videos: the update from 1.1.12 with an app PIN and a stand-in for the fingerprint reader, a wrong PIN, and changing the PIN. Not tried: a real finger, and turning the phone itself.
+
 ## v1.1.12 (2026-12-27)
 
 Subscribe on a channel in the search results subscribes; it opened the channel instead.
