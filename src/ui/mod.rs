@@ -19,6 +19,7 @@ pub mod images;
 pub mod library;
 pub mod cover;
 pub mod calm;
+pub mod inview;
 pub mod room;
 pub mod covered;
 pub mod lock;

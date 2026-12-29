@@ -98,11 +98,16 @@ pub fn open(win: &Window, query: Option<&str>) {
     root.append(&bar);
     let content = gtk::Box::new(gtk::Orientation::Vertical, 0);
     content.set_vexpand(true);
+    // The suggestions come back with the next letter; whatever else leaves the page is gone for good.
+    let suggestions: Rc<gtk::glib::WeakRef<gtk::Widget>> = Rc::default();
     let set_content = {
-        let content = content.clone();
+        let (content, suggestions) = (content.clone(), suggestions.clone());
         Rc::new(move |w: &gtk::Widget| {
             while let Some(c) = content.first_child() {
                 content.remove(&c);
+                if suggestions.upgrade().as_ref() != Some(&c) {
+                    crate::ui::release::removed(&c);
+                }
             }
             content.append(w);
         })
@@ -224,6 +229,7 @@ pub fn open(win: &Window, query: Option<&str>) {
     let suggest_box = widgets::column();
     suggest_box.append(&suggest_list);
     let suggest_scroll = widgets::scroll(&suggest_box);
+    suggestions.set(Some(suggest_scroll.upcast_ref()));
     let recent = || library::with(|l| l.searches.iter().take(12).map(|s| (s.clone(), true)).collect::<Vec<_>>());
     show_suggestions(recent());
     if query.is_none() {
