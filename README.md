@@ -171,7 +171,7 @@ It installs in `/usr` with everything it needs, and updates with the rest of the
 
 ```sh
 sudo apk add gtk4.0 libadwaita gnome-keyring webkit2gtk-6.0 gst-plugins-good gst-plugins-bad gst-libav gst-plugins-rs-gtk4 gst-plugins-rs-dav1d sqlite-libs
-tar xzf TubeCtrl-Linux-1.0.0-aarch64-alpine.tar.gz && cd TubeCtrl-Linux-1.0.0-aarch64-alpine
+tar xzf TubeCtrl-Linux-*-aarch64-alpine.tar.gz && cd TubeCtrl-Linux-*-aarch64-alpine
 sh install.sh
 ```
 
