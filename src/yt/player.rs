@@ -332,6 +332,7 @@ pub async fn streams(id: &str) -> anyhow::Result<Streams> {
         let c = &list[i];
         match ask(c, id).await {
             Ok(v) => {
+                no_connection = None;
                 let status = str_at(&v, "/playabilityStatus/status").unwrap_or("").to_string();
                 let reason = v.pointer("/playabilityStatus/reason").map(super::text::text).unwrap_or_default();
                 if status == "OK" || status == "LIVE_STREAM_OFFLINE" {
@@ -366,7 +367,10 @@ pub async fn streams(id: &str) -> anyhow::Result<Streams> {
                     no_connection = Some(e);
                     break;
                 }
-                if first_error.is_none() {
+                // The connection broke off before an answer.
+                if first_error.is_none() && e.downcast_ref::<reqwest::Error>().is_some_and(|r| r.is_request()) {
+                    no_connection = Some(e);
+                } else if first_error.is_none() {
                     first_error = Some(e.to_string());
                 }
             }

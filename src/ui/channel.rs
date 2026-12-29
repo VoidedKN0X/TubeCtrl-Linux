@@ -194,13 +194,28 @@ fn tab_chips(cp: &ChannelPage, selected: &str, switch: &Switch) -> gtk::Scrolled
     })
 }
 
+/// How the page of a channel is known (its cards don't open it once more).
+pub fn page_name(id: &str) -> String {
+    format!("channel-{id}")
+}
+
 pub fn open(win: &Window, id_or_handle: &str) {
     let id = id_or_handle.to_string();
     let w = win.clone();
+    let page_of: Rc<gtk::glib::WeakRef<adw::NavigationPage>> = Rc::default();
     let loader = widgets::Loader::fixed(move |_| {
         let id = id.clone();
         async move { crate::yt::channel::open(&id).await }
-    }, move |cp| show(&w, cp));
+    }, {
+        let page_of = page_of.clone();
+        move |cp: ChannelPage| {
+            if let Some(p) = page_of.upgrade() {
+                p.set_widget_name(&page_name(&cp.channel.id));
+            }
+            show(&w, cp)
+        }
+    });
     let (page, _) = widgets::page("", &loader.root);
+    page_of.set(Some(&page));
     win.push(&page);
 }

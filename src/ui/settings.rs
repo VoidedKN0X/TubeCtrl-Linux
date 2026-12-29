@@ -116,6 +116,7 @@ fn fill(win: &Window, body: &gtk::Box) {
     }));
     g.add(&widgets::switch_row(t("Start as sound only"), Some(t("New videos start without the picture")), Some("audio-x-generic-symbolic"), s.audio_only, |v| update(|p| p.audio_only = v)));
     g.add(&widgets::switch_row(t("Autoplay"), Some(t("Plays the next video in the queue, or a related one, when one ends")), Some("media-playlist-consecutive-symbolic"), s.autoplay_next, |v| update(|p| p.autoplay_next = v)));
+    g.add(&widgets::switch_row(t("Auto-scroll Shorts"), Some(t("Go to the next Short when one ends")), Some("tube-shorts-symbolic"), s.auto_scroll_shorts, |v| update(|p| p.auto_scroll_shorts = v)));
     g.add(&widgets::switch_row(t("Resume where you left off"), None, Some("media-playback-start-symbolic"), s.resume, |v| update(|p| p.resume = v)));
     let steps: Vec<(u32, String)> = SEEK_STEPS.iter().map(|v| (*v, p("{n} second", "{n} seconds", *v as i64, &[]))).collect();
     g.add(&widgets::choice_row(win, t("Double-tap skips"), Some("media-seek-backward-symbolic"), steps, s.seek_step_seconds, |v| update(|p| p.seek_step_seconds = v)));

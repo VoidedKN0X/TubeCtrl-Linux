@@ -38,8 +38,15 @@ pub fn sheet(win: &Window, title: &str, actions: Vec<(&'static str, String, Box<
     d.present(Some(win.widget()));
 }
 
+type Action = (&'static str, String, Box<dyn Fn()>);
+
 pub fn video(win: &Window, v: &Video, ctx: &Ctx) {
-    let mut a: Vec<(&'static str, String, Box<dyn Fn()>)> = vec![];
+    video_and(win, v, ctx, None);
+}
+
+/// As [video], with `first` above the rest.
+pub fn video_and(win: &Window, v: &Video, ctx: &Ctx, first: Option<Action>) {
+    let mut a: Vec<Action> = first.into_iter().collect();
     let (w, vv) = (win.clone(), v.clone());
     a.push(("media-skip-forward-symbolic", t("Play next").into(), Box::new(move || crate::player::enqueue(&w, &vv, true))));
     let (w, vv) = (win.clone(), v.clone());

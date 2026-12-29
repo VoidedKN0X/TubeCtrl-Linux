@@ -17,7 +17,7 @@ use crate::i18n::{f, t};
 use crate::ui::cards::{self, Ctx};
 use crate::ui::fmt;
 use crate::ui::window::Window;
-use crate::ui::{images, widgets};
+use crate::ui::{images, rating, widgets};
 
 fn now_ms() -> i64 {
     glib::monotonic_time() / 1000
@@ -806,52 +806,24 @@ fn fill_details(ui: &Rc<Ui>, p: &Rc<Player>) {
     let win = p.win.clone();
     let Some(v) = p.video.borrow().clone() else { return };
     let watch = p.watch.borrow().clone();
-    let streams = p.streams.borrow().clone();
     let pad = gtk::Box::new(gtk::Orientation::Vertical, 10);
     pad.set_margin_start(20);
     pad.set_margin_end(20);
     pad.set_margin_top(14);
-    // Title (DeArrow's when on; YouTube's own a tap away).
-    let mut title = v.title.clone();
-    if prefs::load().dearrow_titles {
-        if let Some(t2) = crate::ext::dearrow::cached(&v.id).and_then(|b| b.title) {
-            title = t2;
-        }
-    }
-    if title.is_empty() {
-        title = watch.as_ref().map(|w| w.title.clone()).unwrap_or_default();
-    }
+    let Some(Told { title, meta, .. }) = told(p) else { return };
     // Title and "views · date …more": a tap opens the description sheet (YouTube's layout; the
     // labels aren't selectable, so a swipe that starts on them scrolls the page).
     let head = gtk::Box::new(gtk::Orientation::Vertical, 4);
     let title_l = gtk::Label::builder().label(&title).xalign(0.0).wrap(true).wrap_mode(gtk::pango::WrapMode::WordChar).lines(3).ellipsize(gtk::pango::EllipsizeMode::End).width_chars(1).css_classes(["watch-title"]).build();
     head.append(&title_l);
-    let mut meta: Vec<String> = vec![];
-    let views = watch.as_ref().and_then(|w| w.views).or(streams.as_ref().and_then(|s| s.views)).or(v.views).filter(|n| *n > 0);
-    if let Some(n) = views {
-        meta.push(if v.live { fmt::watching(n) } else { fmt::views(n) });
-    }
-    if let Some(d) = watch.as_ref().map(|w| w.date.clone()).filter(|d| !d.is_empty()) {
-        meta.push(d);
-    } else {
-        let age = fmt::published(&v);
-        if !age.is_empty() {
-            meta.push(age);
-        }
-    }
-    let desc = streams.as_ref().map(|s| s.description.clone()).filter(|d| !d.is_empty()).or_else(|| watch.as_ref().map(|w| w.description.clone())).unwrap_or_default();
-    let mut chapters = watch.as_ref().map(|w| w.chapters.clone()).unwrap_or_default();
-    if chapters.is_empty() {
-        chapters = crate::yt::watch::chapters_from_description(&desc);
-    }
-    let meta_markup = format!("{}  <b>{}</b>", glib::markup_escape_text(&meta.join(" · ")), glib::markup_escape_text(t("...more")));
+    let meta_markup = format!("{}  <b>{}</b>", glib::markup_escape_text(&meta), glib::markup_escape_text(t("...more")));
     head.append(&gtk::Label::builder().label(meta_markup).use_markup(true).xalign(0.0).wrap(true).width_chars(1).css_classes(["card-subtitle"]).build());
     let head_b = gtk::Button::builder().child(&head).css_classes(["card-button", "watch-head"]).build();
     {
-        let (w, pw, title, meta, desc, chapters) = (win.clone(), Rc::downgrade(p), title.clone(), meta.join(" · "), desc.clone(), chapters.clone());
+        let (w, pw) = (win.clone(), Rc::downgrade(p));
         head_b.connect_clicked(move |_| {
             if let Some(p) = pw.upgrade() {
-                description_sheet(&w, &p, &title, &meta, &desc, &chapters);
+                description_sheet(&w, &p);
             }
         });
     }
@@ -859,50 +831,32 @@ fn fill_details(ui: &Rc<Ui>, p: &Rc<Player>) {
     // Actions.
     let actions = gtk::Box::new(gtk::Orientation::Horizontal, 8);
     let votes = p.votes.borrow().clone();
-    let likes = votes.as_ref().map(|r| fmt::compact(r.likes)).or_else(|| watch.as_ref().map(|w| w.likes_text.clone()).filter(|s| !s.is_empty())).unwrap_or_else(|| t("Like").to_string());
+    let ryd = prefs::load().ryd_enabled;
     let like_pill = gtk::Box::new(gtk::Orientation::Horizontal, 0);
     like_pill.add_css_class("like-pill");
     let signed = crate::data::account::signed_in();
-    let rating = Rc::new(RefCell::new(watch.as_ref().map(|w| w.my_rating.clone()).unwrap_or_else(|| "none".into())));
-    let side = |icon: &str, label: &str, tip: &str| {
+    let side = |icon: &str, tip: &str| {
         let bx = gtk::Box::new(gtk::Orientation::Horizontal, 6);
         bx.append(&gtk::Image::from_icon_name(icon));
-        bx.append(&gtk::Label::new(Some(label)));
-        let b = gtk::Button::builder().child(&bx).tooltip_text(tip).css_classes(["flat", "like-side"]).sensitive(signed).build();
-        b
+        let l = gtk::Label::new(None);
+        bx.append(&l);
+        (gtk::Button::builder().child(&bx).tooltip_text(tip).css_classes(["flat", "like-side"]).build(), l)
     };
-    let lb = side("tube-like-symbolic", &likes, if signed { t("Like") } else { t("Likes") });
-    like_pill.append(&lb);
-    let db = side("tube-dislike-symbolic", &if prefs::load().ryd_enabled { votes.as_ref().map(|r| fmt::compact(r.dislikes)).unwrap_or_else(|| "…".into()) } else { String::new() }, t("Dislikes, estimated by Return YouTube Dislike"));
-    if prefs::load().ryd_enabled || signed {
+    let (like, likes) = side("tube-like-symbolic", if signed { t("Like") } else { t("Likes") });
+    like_pill.append(&like);
+    let (dislike, dislikes) = side("tube-dislike-symbolic", t("Dislikes, estimated by Return YouTube Dislike"));
+    if ryd || signed {
         like_pill.append(&gtk::Separator::new(gtk::Orientation::Vertical));
-        like_pill.append(&db);
+        like_pill.append(&dislike);
     }
-    let paint = {
-        let (lb, db, rating) = (lb.clone(), db.clone(), rating.clone());
-        move || {
-            let r = rating.borrow().clone();
-            if r == "like" { lb.add_css_class("rated") } else { lb.remove_css_class("rated") }
-            if r == "dislike" { db.add_css_class("rated") } else { db.remove_css_class("rated") }
-        }
+    let words = watch.as_ref().map(|w| w.likes_text.clone()).unwrap_or_default();
+    let counts = rating::Counts {
+        likes: votes.as_ref().map(|r| r.likes).or_else(|| rating::exact(&words)),
+        dislikes: votes.as_ref().filter(|_| ryd).map(|r| r.dislikes),
+        no_likes: if words.is_empty() { t("Like").to_string() } else { words },
+        no_dislikes: if ryd { "…".into() } else { String::new() },
     };
-    paint();
-    // Signed in: rate on your account (again to take it back).
-    for (btn, kind) in [(lb.clone(), "like"), (db.clone(), "dislike")] {
-        let (rating, paint, vid, w) = (rating.clone(), paint.clone(), v.id.clone(), win.clone());
-        btn.connect_clicked(move |_| {
-            let new = if *rating.borrow() == kind { "none" } else { kind };
-            rating.replace(new.to_string());
-            paint();
-            widgets::haptic(crate::haptic::TOUCH);
-            let (vid, w) = (vid.clone(), w.clone());
-            crate::rt::spawn_local(async move {
-                if let Err(e) = crate::rt::run(async move { crate::yt::me::rate(&vid, new).await }).await {
-                    w.toast(&crate::ui::util::humanize(&e));
-                }
-            });
-        });
-    }
+    rating::wire(&win, &v.id, rating::Buttons { like, likes, dislike, dislikes }, counts);
     actions.append(&like_pill);
     let share = action_chip("send-to-symbolic", t("Share"));
     let (w, url, ti) = (win.clone(), v.watch_url(), v.title.clone());
@@ -1091,36 +1045,143 @@ fn related_more(win: &Window, body: &gtk::Box, list: &gtk::Box, token: String, i
     body.append(&b);
 }
 
-/// The description sheet (YouTube's "...more"): title, views and date, the whole description with
-/// clickable links, times and hashtags, and the chapters (a tap seeks there).
-fn description_sheet(win: &Window, p: &Rc<Player>, title: &str, meta: &str, desc: &str, chapters: &[crate::yt::models::Chapter]) {
-    let content = gtk::Box::new(gtk::Orientation::Vertical, 12);
-    content.append(&gtk::Label::builder().label(title).xalign(0.0).wrap(true).wrap_mode(gtk::pango::WrapMode::WordChar).width_chars(1).css_classes(["watch-title"]).build());
-    if !meta.is_empty() {
-        content.append(&gtk::Label::builder().label(meta).xalign(0.0).wrap(true).width_chars(1).css_classes(["card-subtitle"]).build());
+/// What the description sheet says of the video that plays.
+#[derive(Clone, PartialEq)]
+struct Told {
+    title: String,
+    /// "views · date"
+    meta: String,
+    desc: String,
+    chapters: Vec<crate::yt::models::Chapter>,
+    /// In Shorts: the channel's ID and name (the watch page has it below).
+    channel: Option<(String, String)>,
+}
+
+fn told(p: &Rc<Player>) -> Option<Told> {
+    let v = p.video.borrow().clone()?;
+    let (watch, streams) = (p.watch.borrow(), p.streams.borrow());
+    let (watch, streams) = (watch.as_ref(), streams.as_ref());
+    // Title (DeArrow's when on; YouTube's own a tap away).
+    let mut title = v.title.clone();
+    if prefs::load().dearrow_titles {
+        if let Some(t2) = crate::ext::dearrow::cached(&v.id).and_then(|b| b.title) {
+            title = t2;
+        }
     }
-    let dialog: Rc<RefCell<Option<adw::Dialog>>> = Rc::new(RefCell::new(None));
-    if !desc.is_empty() {
+    if title.is_empty() {
+        title = watch.map(|w| w.title.clone()).unwrap_or_default();
+    }
+    let mut meta: Vec<String> = vec![];
+    let views = watch.and_then(|w| w.views).or(streams.and_then(|s| s.views)).or(v.views).filter(|n| *n > 0);
+    if let Some(n) = views {
+        meta.push(if v.live { fmt::watching(n) } else { fmt::views(n) });
+    }
+    if let Some(d) = watch.map(|w| w.date.clone()).filter(|d| !d.is_empty()) {
+        meta.push(d);
+    } else {
+        let age = fmt::published(&v);
+        if !age.is_empty() {
+            meta.push(age);
+        }
+    }
+    let desc = streams.map(|s| s.description.clone()).filter(|d| !d.is_empty()).or_else(|| watch.map(|w| w.description.clone())).unwrap_or_default();
+    let mut chapters = watch.map(|w| w.chapters.clone()).unwrap_or_default();
+    if chapters.is_empty() {
+        chapters = crate::yt::watch::chapters_from_description(&desc);
+    }
+    let channel = (p.mode.get() == Mode::Short && !v.channel_id.is_empty() && !v.channel.is_empty()).then_some((v.channel_id, v.channel));
+    Some(Told { title, meta: meta.join(" · "), desc, chapters, channel })
+}
+
+/// The first link takes the cursor when a sheet opens: that must not scroll a long text to somewhere halfway.
+fn stays_at_top(content: &gtk::Box) {
+    let Some(v) = content.parent().and_downcast::<gtk::Viewport>() else { return };
+    v.set_scroll_to_focus(false);
+    let v = v.downgrade();
+    glib::timeout_add_local_once(std::time::Duration::from_millis(600), move || {
+        if let Some(v) = v.upgrade() {
+            v.set_scroll_to_focus(true);
+        }
+    });
+}
+
+/// The description sheet (YouTube's "...more"): title, views and date, the whole description with
+/// clickable links, times and hashtags, and the chapters (a tap seeks there). What comes in while it's open is added.
+pub fn description_sheet(win: &Window, p: &Rc<Player>) {
+    let Some(first) = told(p) else { return };
+    let content = gtk::Box::new(gtk::Orientation::Vertical, 12);
+    let id = p.video.borrow().as_ref().map(|v| v.id.clone()).unwrap_or_default();
+    fill_description(win, p, &content, &first, &id);
+    let shown = RefCell::new(first);
+    let (w, pw, c) = (win.clone(), Rc::downgrade(p), content.downgrade());
+    p.listen(&content, move || {
+        let (Some(p), Some(c)) = (pw.upgrade(), c.upgrade()) else { return };
+        if p.video.borrow().as_ref().map(|v| &v.id) != Some(&id) {
+            return;
+        }
+        let Some(now) = told(&p).filter(|n| *shown.borrow() != *n) else { return };
+        let had = c.focus_child().is_some();
+        fill_description(&w, &p, &c, &now, &id);
+        shown.replace(now);
+        // (The cursor stays in the sheet: without it, Escape and Back wouldn't close it.)
+        if had {
+            stays_at_top(&c);
+            c.child_focus(gtk::DirectionType::TabForward);
+        }
+    });
+    sheet(win, t("Description"), &content);
+    stays_at_top(&content);
+    p.ask_watch();
+}
+
+fn fill_description(win: &Window, p: &Rc<Player>, content: &gtk::Box, told: &Told, id: &str) {
+    while let Some(c) = content.first_child() {
+        content.remove(&c);
+    }
+    // (By the time of the tap another video may play.)
+    let seek = {
+        let (pw, id) = (Rc::downgrade(p), id.to_string());
+        move |ms: i64| {
+            if let Some(p) = pw.upgrade().filter(|p| p.video.borrow().as_ref().map(|v| &v.id) == Some(&id)) {
+                p.seek_to(ms);
+            }
+        }
+    };
+    fn close(w: &impl IsA<gtk::Widget>) {
+        if let Some(d) = w.ancestor(adw::Dialog::static_type()).and_downcast::<adw::Dialog>() {
+            d.close();
+        }
+    }
+    content.append(&gtk::Label::builder().label(&told.title).xalign(0.0).wrap(true).wrap_mode(gtk::pango::WrapMode::WordChar).width_chars(1).css_classes(["watch-title"]).build());
+    if let Some((id, name)) = &told.channel {
+        let l = gtk::Label::builder().label(name).xalign(0.0).wrap(true).wrap_mode(gtk::pango::WrapMode::WordChar).width_chars(1).css_classes(["row-title"]).build();
+        let b = gtk::Button::builder().child(&l).css_classes(["card-button", "sheet-channel"]).build();
+        let (w, id) = (win.clone(), id.clone());
+        b.connect_clicked(move |b| {
+            close(b);
+            crate::ui::channel::open(&w, &id);
+        });
+        content.append(&b);
+    }
+    if !told.meta.is_empty() {
+        content.append(&gtk::Label::builder().label(&told.meta).xalign(0.0).wrap(true).width_chars(1).css_classes(["card-subtitle"]).build());
+    }
+    if !told.desc.is_empty() {
         let card = gtk::Box::new(gtk::Orientation::Vertical, 6);
         card.add_css_class("ctrl-card");
-        let l = gtk::Label::builder().use_markup(true).label(description_markup(desc)).xalign(0.0).wrap(true).wrap_mode(gtk::pango::WrapMode::WordChar).width_chars(1).build();
-        let (w, pw, d) = (win.clone(), Rc::downgrade(p), dialog.clone());
-        l.connect_activate_link(move |_, uri| {
-            let close = || {
-                if let Some(d) = d.borrow().as_ref() {
-                    d.close();
-                }
-            };
+        let l = gtk::Label::builder().use_markup(true).label(description_markup(&told.desc)).xalign(0.0).wrap(true).wrap_mode(gtk::pango::WrapMode::WordChar).width_chars(1).build();
+        let (w, seek) = (win.clone(), seek.clone());
+        l.connect_activate_link(move |l, uri| {
             if let Some(s) = uri.strip_prefix("tubectrl-time:") {
-                if let (Some(p), Ok(secs)) = (pw.upgrade(), s.parse::<i64>()) {
-                    p.seek_to(secs * 1000);
+                if let Ok(secs) = s.parse::<i64>() {
+                    seek(secs * 1000);
                 }
-                close();
+                close(l);
             } else if let Some(q) = uri.strip_prefix("tubectrl-search:") {
-                close();
+                close(l);
                 crate::ui::search::open(&w, Some(q));
             } else if crate::yt::links::parse(uri).is_some() {
-                close();
+                close(l);
                 crate::ui::open_link(&w, uri);
             } else {
                 widgets::open_url(&w, uri);
@@ -1130,27 +1191,21 @@ fn description_sheet(win: &Window, p: &Rc<Player>, title: &str, meta: &str, desc
         card.append(&l);
         content.append(&card);
     }
-    if !chapters.is_empty() {
+    if !told.chapters.is_empty() {
         content.append(&widgets::label(t("Chapters")));
         let list = gtk::ListBox::builder().selection_mode(gtk::SelectionMode::None).css_classes(["boxed-list"]).build();
-        for c in chapters {
+        for c in &told.chapters {
             let r = adw::ActionRow::builder().title(glib::markup_escape_text(&c.title)).activatable(true).build();
             r.add_prefix(&gtk::Label::builder().label(fmt::clock(c.start_ms)).css_classes(["accent-text", "numeric"]).build());
-            let (pw, d, ms) = (Rc::downgrade(p), dialog.clone(), c.start_ms);
-            r.connect_activated(move |_| {
-                if let Some(p) = pw.upgrade() {
-                    p.seek_to(ms);
-                }
-                if let Some(d) = d.borrow().as_ref() {
-                    d.close();
-                }
+            let (seek, ms) = (seek.clone(), c.start_ms);
+            r.connect_activated(move |r| {
+                seek(ms);
+                close(r);
             });
             list.append(&r);
         }
         content.append(&list);
     }
-    let d = sheet(win, t("Description"), &content);
-    dialog.replace(Some(d));
 }
 
 fn sheet(win: &Window, title: &str, content: &gtk::Box) -> adw::Dialog {

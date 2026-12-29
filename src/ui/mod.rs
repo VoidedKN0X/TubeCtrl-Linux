@@ -27,6 +27,7 @@ pub mod menus;
 pub mod near;
 pub mod playlist;
 pub mod pull;
+pub mod rating;
 pub mod sb_settings;
 pub mod search;
 pub mod settings;

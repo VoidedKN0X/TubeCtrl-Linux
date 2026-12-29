@@ -33,7 +33,8 @@ YouTube's answers are never read. No Google account is needed; signing in is opt
   auto-generated, or YouTube's translation into your language) drawn in the size you set, sleep
   timer (minutes or at the end of the video), resume where you left off.
 - Live streams (HLS) and premieres; Shorts in a full-screen vertical player (swipe up for the next,
-  tap to pause, likes/dislikes, comments, share, subscribe). Opening TubeCtrl again, or coming back
+  tap to pause, like and dislike, the description, comments, share, subscribe; if you like, the next
+  one comes by itself: "Auto-scroll Shorts"). Opening TubeCtrl again, or coming back
   to Shorts after half an hour, starts with new ones; those you saw don't come first again.
 - A mini player inside the app (the video keeps playing small; tap it to go back, × or a swipe
   down stops) above the tab bar and under every screen; sound-only mode. Closing the window stops

@@ -2,7 +2,8 @@
 //! The Shorts tab: full-screen vertical videos, one swipe up for the next. The feed is YouTube's
 //! own endless Shorts sequence (the one anyone gets without an account); a Short opened from a
 //! channel or a link plays first, with the rest of that channel's Shorts after it. Likes and
-//! dislikes come from Return YouTube Dislike; SponsorBlock works here too.
+//! dislikes come from Return YouTube Dislike; SponsorBlock works here too. A Short repeats, or with "Auto-scroll
+//! Shorts" on the next one comes when it ends.
 //!
 //! The list and your place in it stay for a quick look elsewhere. After [AWAY_SECS] away, or once the
 //! window was closed (TubeCtrl may go on running without one), a new list comes: asked as a new
@@ -17,7 +18,7 @@ use crate::data::seen;
 use crate::i18n::t;
 use crate::ui::pull::Refresh;
 use crate::ui::window::Window;
-use crate::ui::{fmt, images, widgets};
+use crate::ui::{images, rating, widgets};
 use crate::yt::models::Video;
 
 /// So long away from Shorts (another tab, another app), and you start with new ones.
@@ -39,11 +40,31 @@ struct Page {
     picture: gtk::Picture,
     title: gtk::Label,
     channel: gtk::Label,
-    likes: gtk::Label,
-    dislikes: gtk::Label,
+    /// Title and "...more" (the description).
+    head: gtk::Button,
+    rating: Rc<rating::Rating>,
     sub_box: gtk::Box,
     progress: gtk::ProgressBar,
     paused: gtk::Image,
+    /// Why this Short doesn't play, with Retry.
+    error: gtk::Box,
+    error_text: gtk::Label,
+    side: Side,
+    info: gtk::Box,
+    more_word: gtk::Label,
+}
+
+/// The buttons beside a Short. Without room for all of them above each other, Auto-scroll and Share are in the menu
+/// under "More" only; in a window as low as the keyboard leaves (or a phone on its side) they stand in a row.
+struct Side {
+    root: gtk::Box,
+    auto: gtk::ToggleButton,
+    /// Auto-scroll and Share, with their words.
+    rest: Vec<gtk::Widget>,
+    /// The words that say nothing the icon's name doesn't.
+    words: Vec<gtk::Widget>,
+    /// Auto-scroll isn't among the buttons.
+    left_out: Rc<Cell<bool>>,
 }
 
 struct Shorts {
@@ -69,7 +90,26 @@ struct Shorts {
     /// How far this list was seen (Shorts up to here were on screen).
     reached: Cell<usize>,
     pull: Rc<Refresh>,
+    /// The next Short is coming by itself.
+    moving: Cell<bool>,
+    /// A finger is on the page.
+    held: Cell<bool>,
+    /// The Short after this one, asked for shortly before this one ends (only for Auto-scroll).
+    ahead: RefCell<Option<(String, Ahead)>>,
+    /// The size the pages are laid out for.
+    size: Cell<(i32, i32)>,
 }
+
+#[derive(Clone, Copy, PartialEq)]
+enum Ahead {
+    Asked,
+    Known,
+    /// No connection: asked again before the next end.
+    Failed,
+}
+
+/// This long before its end (ms) the next one is asked for.
+const AHEAD_MS: i64 = 8000;
 
 thread_local! {
     static SHORTS: RefCell<Option<Rc<Shorts>>> = const { RefCell::new(None) };
@@ -81,8 +121,12 @@ pub fn remember_list(list: Vec<Video>) {
     REMEMBERED.with(|r| r.replace(list));
 }
 
+fn auto_on() -> bool {
+    crate::data::prefs::load().auto_scroll_shorts
+}
+
 fn side_button(icon: &str, tip: &str) -> (gtk::Button, gtk::Label) {
-    let b = gtk::Button::builder().icon_name(icon).tooltip_text(tip).css_classes(["shorts-side"]).build();
+    let b = gtk::Button::builder().icon_name(icon).tooltip_text(tip).halign(gtk::Align::Center).css_classes(["shorts-side"]).build();
     let l = gtk::Label::builder().css_classes(["shorts-count"]).build();
     (b, l)
 }
@@ -113,7 +157,19 @@ impl Shorts {
         sub_box.append(&channel);
         info.append(&sub_box);
         let title = gtk::Label::builder().label(&v.title).xalign(0.0).wrap(true).wrap_mode(gtk::pango::WrapMode::WordChar).lines(3).ellipsize(gtk::pango::EllipsizeMode::End).css_classes(["shorts-title"]).build();
-        info.append(&title);
+        let head_box = gtk::Box::new(gtk::Orientation::Vertical, 2);
+        head_box.append(&title);
+        let more_word = gtk::Label::builder().label(t("...more")).xalign(0.0).css_classes(["shorts-more"]).build();
+        head_box.append(&more_word);
+        let head = gtk::Button::builder().child(&head_box).css_classes(["card-button", "shorts-head"]).visible(!v.title.is_empty()).build();
+        let (w, vid) = (self.win.clone(), v.id.clone());
+        head.connect_clicked(move |_| {
+            // (Only of the Short that plays: halfway a swipe that is still the other one.)
+            if let Some(p) = crate::player::active().filter(|p| p.video.borrow().as_ref().map(|v| &v.id) == Some(&vid)) {
+                crate::player::screen::description_sheet(&w, &p);
+            }
+        });
+        info.append(&head);
         root.add_overlay(&info);
         // Right: like, dislike, comments, share, more.
         let side = gtk::Box::new(gtk::Orientation::Vertical, 4);
@@ -122,13 +178,12 @@ impl Shorts {
         side.set_margin_end(12);
         side.set_margin_bottom(widgets::BOTTOM_CLEARANCE + 4);
         let (like, likes) = side_button("tube-like-symbolic", t("Likes"));
-        like.set_can_target(false);
         side.append(&like);
         side.append(&likes);
         let (dislike, dislikes) = side_button("tube-dislike-symbolic", t("Dislikes, estimated by Return YouTube Dislike"));
-        dislike.set_can_target(false);
         side.append(&dislike);
         side.append(&dislikes);
+        let rating = rating::wire(&self.win, &v.id, rating::Buttons { like, likes, dislike, dislikes }, Default::default());
         let (comments, cl) = side_button("chat-message-new-symbolic", t("Comments"));
         cl.set_label(t("Comments"));
         let (w, id) = (self.win.clone(), v.id.clone());
@@ -141,31 +196,73 @@ impl Shorts {
         share.connect_clicked(move |_| crate::ui::menus::share(&w, &format!("https://www.youtube.com/shorts/{}", vv.id), &vv.title));
         side.append(&share);
         side.append(&sl);
+        let auto = gtk::ToggleButton::builder().icon_name("media-playlist-consecutive-symbolic").tooltip_text(t("Auto-scroll Shorts")).active(auto_on()).halign(gtk::Align::Center).css_classes(["shorts-side"]).build();
+        let al = gtk::Label::builder().label(t("Auto")).css_classes(["shorts-count"]).build();
+        let mw = Rc::downgrade(self);
+        auto.connect_clicked(move |b| {
+            if let Some(me) = mw.upgrade() {
+                me.set_auto(b.is_active());
+            }
+        });
+        side.append(&auto);
+        side.append(&al);
+        let left_out = Rc::new(Cell::new(false));
         let (more, _) = side_button("view-more-symbolic", t("More"));
+        let out = left_out.clone();
         let (w, me) = (self.win.clone(), Rc::downgrade(self));
         let vid = v.id.clone();
         more.connect_clicked(move |_| {
             let Some(me) = me.upgrade() else { return };
             let v = me.videos.borrow().iter().find(|x| x.id == vid).cloned();
             if let Some(v) = v {
-                crate::ui::menus::video(&w, &Video { short: false, ..v }, &crate::ui::cards::Ctx::Plain);
+                let on = auto_on();
+                let mw = Rc::downgrade(&me);
+                let auto: (&'static str, String, Box<dyn Fn()>) = (if on { "object-select-symbolic" } else { "media-playlist-consecutive-symbolic" }, if on { t("Auto-scroll on") } else { t("Auto-scroll off") }.to_string(), Box::new(move || {
+                    if let Some(me) = mw.upgrade() {
+                        me.set_auto(!on);
+                    }
+                }));
+                crate::ui::menus::video_and(&w, &Video { short: false, ..v }, &crate::ui::cards::Ctx::Plain, out.get().then_some(auto));
             }
         });
         side.append(&more);
+        let rest = vec![auto.clone().upcast(), al.clone().upcast(), share.clone().upcast(), sl.clone().upcast()];
+        let words = vec![cl.clone().upcast(), sl.clone().upcast(), al.clone().upcast()];
+        // (A tap that just misses a button doesn't pause the Short.)
+        let beside = gtk::GestureClick::new();
+        beside.connect_released(|g, _, _, _| {
+            g.set_state(gtk::EventSequenceState::Claimed);
+        });
+        side.add_controller(beside);
         root.add_overlay(&side);
         let progress = gtk::ProgressBar::builder().css_classes(["shorts-progress"]).valign(gtk::Align::End).margin_bottom(widgets::BOTTOM_CLEARANCE).build();
         root.add_overlay(&progress);
-        // A tap pauses and plays.
+        let error_text = gtk::Label::builder().wrap(true).wrap_mode(gtk::pango::WrapMode::WordChar).justify(gtk::Justification::Center).css_classes(["shorts-title"]).build();
+        let error = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(12).halign(gtk::Align::Center).valign(gtk::Align::Center).margin_start(24).margin_end(84).css_classes(["shorts-error"]).visible(false).build();
+        error.append(&error_text);
+        let retry = gtk::Button::builder().label(t("Retry")).halign(gtk::Align::Center).css_classes(["pill"]).build();
+        retry.connect_clicked(|_| {
+            if let Some(p) = crate::player::active() {
+                p.retry();
+            }
+        });
+        error.append(&retry);
+        root.add_overlay(&error);
+        // A tap pauses and plays; not a finger that stayed, nor a swipe while the next one comes by itself.
         let tap = gtk::GestureClick::new();
-        tap.connect_released(|_, n, _, _| {
-            if n == 1 {
+        let down = Rc::new(Cell::new(None::<(std::time::Instant, f64, f64)>));
+        let d = down.clone();
+        tap.connect_pressed(move |_, _, x, y| d.set(Some((std::time::Instant::now(), x, y))));
+        tap.connect_released(move |_, n, x, y| {
+            let short = down.take().is_some_and(|(at, x0, y0)| at.elapsed().as_millis() < 500 && (x - x0).hypot(y - y0) < 16.0);
+            if n == 1 && short {
                 if let Some(p) = crate::player::active() {
                     p.toggle_play();
                 }
             }
         });
         root.add_controller(tap);
-        Page { root, art, picture, title, channel, likes, dislikes, sub_box, progress, paused }
+        Page { root, art, picture, title, channel, head, rating, sub_box, progress, paused, error, error_text, side: Side { root: side, auto, rest, words, left_out }, info, more_word }
     }
 
     fn add(self: &Rc<Self>, list: Vec<Video>) {
@@ -176,6 +273,7 @@ impl Shorts {
             }
             let p = self.page_for(&v);
             self.carousel.append(&p.root);
+            self.lay_out(&p);
             self.pages.borrow_mut().push(p);
             self.videos.borrow_mut().push(v);
         }
@@ -185,8 +283,132 @@ impl Shorts {
         }
     }
 
+    /// Room for the title and the buttons, whatever the height of the window and the size of the text.
+    fn lay_out(&self, p: &Page) {
+        let (w, h) = self.size.get();
+        if h <= 0 {
+            return;
+        }
+        // (Below this the tab bar steps aside: room.rs.)
+        let low = h < 260;
+        let below = if low { 0 } else { widgets::BOTTOM_CLEARANCE };
+        for x in [p.art.upcast_ref::<gtk::Widget>(), p.picture.upcast_ref(), p.progress.upcast_ref()] {
+            x.set_margin_bottom(below);
+        }
+        for x in [&p.side.root, &p.info] {
+            x.set_margin_bottom(below + 4);
+        }
+        p.title.set_lines(if low { 1 } else { 3 });
+        p.more_word.set_visible(!low);
+        let s = &p.side;
+        let room = h - below - 12;
+        // With the words under the icons (not in very large text: they would be as wide as the title), without the two in
+        // the menu, without words; in a row; both.
+        for (row, less, words) in [(false, false, true), (false, true, true), (false, false, false), (false, true, false), (true, false, false), (true, true, false)] {
+            s.root.set_orientation(if row { gtk::Orientation::Horizontal } else { gtk::Orientation::Vertical });
+            s.words.iter().for_each(|x| x.set_visible(words));
+            s.rest.iter().for_each(|x| x.set_visible(!less && (words || !s.words.contains(x))));
+            s.left_out.set(less);
+            let (high, across) = (s.root.measure(gtk::Orientation::Vertical, -1).1, s.root.measure(gtk::Orientation::Horizontal, -1).1);
+            p.info.set_margin_end(across + 24);
+            if if row { across <= w / 2 } else { high <= room && (!words || across <= w / 5) } {
+                break;
+            }
+        }
+    }
+
+    fn set_auto(&self, on: bool) {
+        crate::data::prefs::update(|p| p.auto_scroll_shorts = on);
+        self.show_auto();
+        self.win.toast(if on { t("Auto-scroll on") } else { t("Auto-scroll off") });
+    }
+
+    fn show_auto(&self) {
+        let on = auto_on();
+        for p in self.pages.borrow().iter() {
+            if p.side.auto.is_active() != on {
+                p.side.auto.set_active(on);
+            }
+        }
+    }
+
+    /// The Short on screen has ended: whether the next one comes. Not while something of yours is going on (a sheet, a
+    /// finger on the page, another app in front, the lock): then it repeats, and at its next end it is asked again.
+    fn ended(self: &Rc<Self>) -> bool {
+        if self.moving.get() {
+            return true;
+        }
+        let Some(i) = self.current.get().filter(|_| auto_on() && self.visible.get() && self.carousel.is_mapped()) else { return false };
+        let ours = crate::player::active().is_some_and(|p| p.mode.get() == crate::player::Mode::Short && p.video.borrow().as_ref().map(|v| &v.id) == self.videos.borrow().get(i).map(|v| &v.id));
+        let win = self.win.widget();
+        let seen = win.is_active() && !win.is_suspended() && !crate::ui::cover::shown(win) && win.visible_dialog().is_none();
+        if !ours || !seen || self.held.get() || self.pull.busy() || (self.carousel.position() - i as f64).abs() > 0.001 {
+            return false;
+        }
+        if i + 1 >= self.carousel.n_pages() as usize {
+            self.more_please(true);
+            return false;
+        }
+        // Its addresses are here, or YouTube said why not (it shows that then). Without a connection this one repeats.
+        let next = self.videos.borrow().get(i + 1).map(|v| v.id.clone()).unwrap_or_default();
+        let ahead = self.ahead.borrow().as_ref().filter(|(id, _)| *id == next).map(|(_, a)| *a);
+        if ahead == Some(Ahead::Failed) {
+            self.ahead.replace(None);
+        }
+        if ahead != Some(Ahead::Known) {
+            return false;
+        }
+        self.moving.set(true);
+        // (A swipe of yours in this moment would go one further.)
+        self.carousel.set_interactive(false);
+        self.carousel.scroll_to(&self.carousel.nth_page(i as u32 + 1), true);
+        let me = Rc::downgrade(self);
+        gtk::glib::timeout_add_local_once(std::time::Duration::from_millis(1500), move || {
+            let Some(me) = me.upgrade() else { return };
+            me.moved();
+            // It didn't come (something took the page away meanwhile): this one again.
+            if me.current.get() == Some(i) {
+                if let Some(p) = crate::player::active().filter(|p| p.mode.get() == crate::player::Mode::Short && p.state().ended) {
+                    p.short_again();
+                }
+            }
+        });
+        true
+    }
+
+    fn ask_ahead(self: &Rc<Self>, i: usize) {
+        let Some(id) = self.videos.borrow().get(i).map(|v| v.id.clone()) else { return };
+        if self.ahead.borrow().as_ref().is_some_and(|(a, _)| *a == id) {
+            return;
+        }
+        self.ahead.replace(Some((id.clone(), Ahead::Asked)));
+        let me = Rc::downgrade(self);
+        crate::rt::spawn_local(async move {
+            let i = id.clone();
+            let r = crate::rt::run(async move { crate::yt::player::streams(&i).await }).await;
+            let Some(me) = me.upgrade().filter(|me| me.ahead.borrow().as_ref().is_some_and(|(a, _)| *a == id)) else { return };
+            // (No answer at all; YouTube's "no" has a status or is an error of its own.)
+            let offline = r.as_ref().err().is_some_and(|e| e.chain().any(|e| e.downcast_ref::<reqwest::Error>().is_some_and(|e| e.status().is_none() && !e.is_decode())));
+            me.ahead.replace(Some((id.clone(), if offline { Ahead::Failed } else { Ahead::Known })));
+            if let (Ok(s), Some(p)) = (r, crate::player::active()) {
+                p.ahead.replace(Some((id, s)));
+            }
+        });
+    }
+
+    fn moved(&self) {
+        if self.moving.replace(false) {
+            self.carousel.set_interactive(true);
+        }
+    }
+
     /// The next Shorts at the list's end (or the first ones, when there are none).
     fn load_more(self: &Rc<Self>) {
+        self.more_please(false);
+    }
+
+    /// `quiet`: nobody asked for them (a Short that ended): no message when there are none.
+    fn more_please(self: &Rc<Self>, quiet: bool) {
         if self.videos.borrow().is_empty() {
             return self.renew(false);
         }
@@ -215,6 +437,7 @@ impl Shorts {
                     me.visitor.replace(seq.visitor);
                     me.add(shorts(seq.ids));
                 }
+                Err(_) if quiet => {}
                 Err(e) => me.win.toast(&crate::ui::util::humanize(&e)),
             }
         });
@@ -272,6 +495,8 @@ impl Shorts {
     /// meanwhile, so that doesn't start an old Short.)
     fn empty_list(&self) {
         let on = self.visible.replace(false);
+        self.moved();
+        self.held.set(false);
         while self.carousel.n_pages() > 0 {
             let c = self.carousel.nth_page(0);
             self.carousel.remove(&c);
@@ -317,11 +542,22 @@ impl Shorts {
                 p.picture.set_paintable(gtk::gdk::Paintable::NONE);
             }
         }
+        if self.moving.get() {
+            // (Your swipe may have been for the one that just went: a moment more.)
+            let me = Rc::downgrade(self);
+            gtk::glib::timeout_add_local_once(std::time::Duration::from_millis(400), move || {
+                if let Some(me) = me.upgrade() {
+                    me.moved();
+                }
+            });
+        }
         self.current.set(Some(i));
         self.reached.set(self.reached.get().max(i + 1));
         seen::add(&v.id);
         if let Some(player) = crate::player::play_short(&self.win, &v) {
             let known = self.listening.borrow().ptr_eq(&Rc::downgrade(&player));
+            let me = Rc::downgrade(self);
+            player.short_ended.replace(Some(Rc::new(move || me.upgrade().is_some_and(|me| me.ended()))));
             if !known {
                 self.listening.replace(Rc::downgrade(&player));
                 let me = Rc::downgrade(self);
@@ -364,6 +600,7 @@ impl Shorts {
             if v.id == self.videos.borrow().get(i).map(|x| x.id.clone()).unwrap_or_default() {
                 if page.title.label() != v.title && !v.title.is_empty() {
                     page.title.set_label(&v.title);
+                    page.head.set_visible(true);
                 }
                 if page.channel.label() != v.channel && !v.channel.is_empty() {
                     page.channel.set_label(&v.channel);
@@ -385,12 +622,23 @@ impl Shorts {
                 }
             }
         }
-        if let Some(votes) = p.votes.borrow().as_ref() {
-            page.likes.set_label(&fmt::compact(votes.likes));
-            page.dislikes.set_label(&fmt::compact(votes.dislikes));
+        if p.video.borrow().as_ref().map(|v| v.id.as_str()) == self.videos.borrow().get(i).map(|v| v.id.as_str()) {
+            let (votes, words) = (p.votes.borrow().clone(), p.watch.borrow().as_ref().map(|w| w.likes_text.clone()).unwrap_or_default());
+            page.rating.counts(rating::Counts { likes: votes.as_ref().map(|v| v.likes).or_else(|| rating::exact(&words)), dislikes: votes.as_ref().map(|v| v.dislikes), no_likes: words, no_dislikes: String::new() });
         }
         let st = p.state();
-        page.paused.set_visible(!st.play_when_ready && !p.loading.get());
+        let error = p.error.borrow().clone().unwrap_or_default();
+        page.error.set_visible(!error.is_empty());
+        if page.error_text.label() != error {
+            page.error_text.set_label(&error);
+        }
+        if page.side.auto.is_active() != auto_on() {
+            page.side.auto.set_active(auto_on());
+        }
+        page.paused.set_visible(!st.play_when_ready && !p.loading.get() && error.is_empty());
+        if st.duration_ms > 0 && st.duration_ms - st.position_ms < AHEAD_MS && st.play_when_ready && auto_on() {
+            self.ask_ahead(i + 1);
+        }
         page.progress.set_fraction(if st.duration_ms > 0 { (st.position_ms as f64 / st.duration_ms as f64).clamp(0.0, 1.0) } else { 0.0 });
     }
 }
@@ -412,7 +660,9 @@ pub fn tab(win: &Window) -> gtk::Widget {
     let pull = Refresh::new(&status);
     // Behind the lock no Short plays.
     crate::ui::covered::watch(&carousel, || tab_visible(false), || tab_visible(true));
-    let me = Rc::new(Shorts { win: win.clone(), carousel: carousel.clone(), videos: RefCell::new(vec![]), pages: RefCell::new(vec![]), next: RefCell::new(None), loading: Cell::new(false), current: Cell::new(None), listening: RefCell::new(std::rc::Weak::new()), visible: Cell::new(false), ticking: Cell::new(false), status: status.clone(), visitor: Default::default(), left: Cell::new(None), turn: Cell::new(0), reached: Cell::new(0), pull: pull.clone() });
+    let me = Rc::new(Shorts { win: win.clone(), carousel: carousel.clone(), videos: RefCell::new(vec![]), pages: RefCell::new(vec![]), next: RefCell::new(None), loading: Cell::new(false), current: Cell::new(None), listening: RefCell::new(std::rc::Weak::new()), visible: Cell::new(false), ticking: Cell::new(false), status: status.clone(), visitor: Default::default(), left: Cell::new(None), turn: Cell::new(0), reached: Cell::new(0), pull: pull.clone(), moving: Cell::new(false), held: Cell::new(false), ahead: RefCell::new(None), size: Cell::new((0, 0)) });
+    watch_touch(&me);
+    watch_size(&me);
     pull_on_first(&me);
     let mw = Rc::downgrade(&me);
     carousel.connect_page_changed(move |_, i| {
@@ -437,6 +687,50 @@ pub fn tab(win: &Window) -> gtk::Widget {
         }
     }
     pull.root.clone().upcast()
+}
+
+/// Whether a finger is on the page (also once a swipe has taken it over from the buttons).
+fn watch_touch(me: &Rc<Shorts>) {
+    let g = gtk::EventControllerLegacy::builder().propagation_phase(gtk::PropagationPhase::Capture).build();
+    let mw = Rc::downgrade(me);
+    g.connect_event(move |_, e| {
+        use gtk::gdk::EventType::*;
+        if let Some(me) = mw.upgrade() {
+            match e.event_type() {
+                TouchBegin | ButtonPress => me.held.set(true),
+                TouchEnd | TouchCancel | ButtonRelease => me.held.set(false),
+                _ => {}
+            }
+        }
+        gtk::glib::Propagation::Proceed
+    });
+    me.carousel.add_controller(g);
+}
+
+/// The pages follow the size of the window: turned, or a keyboard over a part of it.
+fn watch_size(me: &Rc<Shorts>) {
+    let mw = Rc::downgrade(me);
+    let start = move |win: &adw::ApplicationWindow| {
+        let Some(s) = win.surface() else { return };
+        let mw = mw.clone();
+        s.connect_layout(move |_, w, h| {
+            let Some(me) = mw.upgrade().filter(|me| me.size.get() != (w, h)) else { return };
+            me.size.set((w, h));
+            let mw = mw.clone();
+            gtk::glib::idle_add_local_once(move || {
+                if let Some(me) = mw.upgrade() {
+                    me.pages.borrow().iter().for_each(|p| me.lay_out(p));
+                }
+            });
+        });
+    };
+    let win = me.win.widget();
+    if win.surface().is_some() {
+        me.size.set((win.width(), win.height()));
+        start(win);
+    } else {
+        win.connect_realize(start);
+    }
 }
 
 /// Pulling the first Short down asks for new ones (the carousel itself does nothing with that swipe).

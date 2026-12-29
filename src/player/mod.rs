@@ -57,6 +57,12 @@ pub struct Notice {
     pub until: i64,
 }
 
+/// Whether the page of a video is asked with your account (yt::watch), and so says your own rating.
+fn asks_as_you() -> bool {
+    let p = prefs::load();
+    crate::data::account::signed_in() && (p.account_fetch || p.sync_history)
+}
+
 pub struct Player {
     pub win: Window,
     engine: RefCell<Rc<Engine>>,
@@ -67,6 +73,8 @@ pub struct Player {
     pub watch: RefCell<Option<WatchInfo>>,
     /// The page around the video didn't load.
     pub watch_failed: Cell<bool>,
+    /// The video whose page is being asked for.
+    watch_asked: RefCell<Option<String>>,
     pub votes: RefCell<Option<crate::ext::Votes>>,
     pub segments: RefCell<Vec<Segment>>,
     /// Segments not to skip again (undone, or "skip once" done).
@@ -90,6 +98,10 @@ pub struct Player {
     pub sleep_at: Cell<Option<i64>>,
     pub sleep_at_end: Cell<bool>,
     pub autoplay: Cell<bool>,
+    /// Streams asked for before they are needed, and whose (the next Short).
+    pub ahead: RefCell<Option<(String, Streams)>>,
+    /// A Short has ended: true when the next one comes (else it repeats).
+    pub short_ended: RefCell<Option<Rc<dyn Fn() -> bool>>>,
     load_gen: Cell<u64>,
     listeners: RefCell<Vec<(gtk::glib::WeakRef<gtk::Widget>, Rc<dyn Fn()>)>>,
     closed: Cell<bool>,
@@ -167,6 +179,7 @@ fn ensure(win: &Window) -> Option<Rc<Player>> {
         choice: RefCell::new(None),
         watch: RefCell::new(None),
         watch_failed: Cell::new(false),
+        watch_asked: RefCell::new(None),
         votes: RefCell::new(None),
         segments: RefCell::new(vec![]),
         skipped: RefCell::new(HashSet::new()),
@@ -187,6 +200,8 @@ fn ensure(win: &Window) -> Option<Rc<Player>> {
         sleep_at: Cell::new(None),
         sleep_at_end: Cell::new(false),
         autoplay: Cell::new(prefs::load().autoplay_next),
+        ahead: RefCell::new(None),
+        short_ended: RefCell::new(None),
         load_gen: Cell::new(0),
         listeners: RefCell::new(vec![]),
         closed: Cell::new(false),
@@ -516,9 +531,13 @@ impl Player {
         let resume = if self.mode.get() == Mode::Short { Some(0) } else { start_ms.or_else(|| library::resume_for(v, crate::data::account::signed_in() && prefs::load().sync_history)) };
         let me = self.clone();
         let vid = v.id.clone();
+        let ahead = self.ahead.take().filter(|(id, _)| !same && *id == vid);
         rt::spawn_local(async move {
             let id2 = vid.clone();
-            let r = rt::run(async move { crate::yt::player::streams(&id2).await }).await;
+            let r = match ahead {
+                Some((_, s)) => Ok(s),
+                None => rt::run(async move { crate::yt::player::streams(&id2).await }).await,
+            };
             if me.load_gen.get() != generation || me.closed.get() {
                 return;
             }
@@ -536,6 +555,10 @@ impl Player {
         });
         if !same {
             self.fetch_extras(&v.id, generation);
+        }
+        // (In Shorts only your own rating is needed at once; the description asks for the page itself.)
+        if self.mode.get() == Mode::Video || asks_as_you() {
+            self.ask_watch();
         }
     }
 
@@ -651,26 +674,40 @@ impl Player {
                 }
             });
         }
-        if self.mode.get() == Mode::Video {
-            self.watch_failed.set(false);
-            let (me, id) = (self.clone(), id.to_string());
-            rt::spawn_local(async move {
-                let r = rt::run(async move { crate::yt::watch::info(&id).await }).await;
-                if me.load_gen.get() == generation {
-                    match r {
-                        Ok(w) => {
-                            me.watch.replace(Some(w));
-                            me.changed();
-                        }
-                        Err(e) => {
-                            tracing::warn!("watch page: {e}");
-                            me.watch_failed.set(true);
-                            me.changed();
-                        }
-                    }
-                }
-            });
+    }
+
+    /// The page around the video: details, your own rating, related videos, comments. Once per video.
+    pub fn ask_watch(self: &Rc<Self>) {
+        let Some(id) = self.video.borrow().as_ref().map(|v| v.id.clone()) else { return };
+        if self.watch.borrow().is_some() || self.watch_asked.borrow().as_ref() == Some(&id) {
+            return;
         }
+        self.watch_asked.replace(Some(id.clone()));
+        self.watch_failed.set(false);
+        let (me, as_you, taps) = (self.clone(), asks_as_you(), crate::ui::rating::taps(&id));
+        rt::spawn_local(async move {
+            let i = id.clone();
+            let r = rt::run(async move { crate::yt::watch::info(&i).await }).await;
+            if me.watch_asked.borrow().as_ref() == Some(&id) {
+                me.watch_asked.replace(None);
+            }
+            if let (Ok(w), true) = (&r, as_you) {
+                crate::ui::rating::learn(&id, &w.my_rating, taps);
+            }
+            if me.closed.get() || me.video.borrow().as_ref().map(|v| &v.id) != Some(&id) {
+                return;
+            }
+            match r {
+                Ok(w) => {
+                    me.watch.replace(Some(w));
+                }
+                Err(e) => {
+                    tracing::warn!("watch page: {e}");
+                    me.watch_failed.set(true);
+                }
+            }
+            me.changed();
+        });
     }
 
     fn load_captions(self: &Rc<Self>, generation: u64) {
@@ -838,11 +875,18 @@ impl Player {
         self.changed();
     }
 
+    /// Shorts loop, like on YouTube.
+    pub fn short_again(&self) {
+        self.engine().seek_to(0);
+        self.engine().play();
+    }
+
     fn on_ended(self: &Rc<Self>) {
         if self.mode.get() == Mode::Short {
-            // Shorts loop, like on YouTube.
-            self.engine().seek_to(0);
-            self.engine().play();
+            let next = self.short_ended.borrow().clone();
+            if !next.is_some_and(|f| f()) {
+                self.short_again();
+            }
             return;
         }
         self.save_position();

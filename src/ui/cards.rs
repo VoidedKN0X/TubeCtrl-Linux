@@ -10,7 +10,7 @@ use adw::prelude::*;
 use gtk::glib;
 
 use crate::data::{library, prefs};
-use crate::i18n::t;
+use crate::i18n::{f, t};
 use crate::ui::{fmt, images, widgets};
 use crate::ui::window::Window;
 use crate::yt::models::{Channel, Item, Page, Playlist, Video};
@@ -167,7 +167,11 @@ pub fn video_card(win: &Window, v: &Video, ctx: &Ctx) -> gtk::Widget {
     let av = images::avatar(v.channel_avatar.as_deref(), &v.channel, 36);
     av.set_valign(gtk::Align::Start);
     av.set_visible(v.channel_avatar.is_some());
-    row.append(&av);
+    if v.channel_id.is_empty() || v.channel_avatar.is_none() {
+        row.append(&av);
+    } else {
+        row.append(&channel_picture(win, v, ctx, &av));
+    }
     let text = gtk::Box::new(gtk::Orientation::Vertical, 2);
     text.set_hexpand(true);
     let title = gtk::Label::builder().label(title_of(v)).xalign(0.0).wrap(true).wrap_mode(gtk::pango::WrapMode::WordChar).lines(2).ellipsize(gtk::pango::EllipsizeMode::End).width_chars(1).css_classes(["card-title"]).build();
@@ -178,6 +182,25 @@ pub fn video_card(win: &Window, v: &Video, ctx: &Ctx) -> gtk::Widget {
     root.append(&row);
     register(v, &title, &pic);
     clickable(win, &root, v, ctx)
+}
+
+/// The channel's picture in a card opens the channel, as on YouTube (on the channel's own page, the video like the rest of
+/// the card). What takes the tap is larger than the picture, without moving anything.
+fn channel_picture(win: &Window, v: &Video, ctx: &Ctx, av: &adw::Avatar) -> gtk::Button {
+    let name = if v.channel.is_empty() { t("the channel") } else { v.channel.as_str() };
+    let name = f("Go to {a0}", &[("a0", &name)]);
+    let b = gtk::Button::builder().child(av).tooltip_text(&name).valign(gtk::Align::Start).focus_on_click(false).css_classes(["card-button", "card-channel"]).build();
+    b.update_property(&[gtk::accessible::Property::Label(&name)]);
+    let (w, v, ctx) = (win.clone(), v.clone(), ctx.clone());
+    b.connect_clicked(move |b| {
+        let here = b.ancestor(adw::NavigationPage::static_type()).is_some_and(|p| p.widget_name() == crate::ui::channel::page_name(&v.channel_id));
+        if here {
+            open_video(&w, &v, &ctx);
+        } else {
+            crate::ui::channel::open(&w, &v.channel_id);
+        }
+    });
+    b
 }
 
 /// A video as a row (search results, related, queue, playlists): YouTube's small 16:9 picture on
@@ -277,7 +300,10 @@ fn tap_after_inside(b: &gtk::Button) {
 fn clickable(win: &Window, content: &gtk::Box, v: &Video, ctx: &Ctx) -> gtk::Widget {
     let b = gtk::Button::builder().child(content).css_classes(["card-button"]).build();
     let (w, v2, c2) = (win.clone(), v.clone(), ctx.clone());
-    b.connect_clicked(move |_| open_video(&w, &v2, &c2));
+    b.connect_clicked(move |b| {
+        b.grab_focus();
+        open_video(&w, &v2, &c2);
+    });
     tap_after_inside(&b);
     menu_on_hold(win, &b, v, ctx);
     b.upcast()
@@ -293,6 +319,9 @@ pub fn menu_on_hold(win: &Window, b: &gtk::Button, v: &Video, ctx: &Ctx) {
         crate::ui::menus::video(&w, &v2, &c2);
     });
     b.add_controller(lp);
+    // (Else a press takes the focus and brings a card that is half in sight wholly into it, that move ends the long press, and
+    // letting go opens the video. It gets the focus when the tap has counted.)
+    b.set_focus_on_click(false);
 }
 
 /// Opens a video: a Short in the Shorts player, anything else on the watch page (in the queue

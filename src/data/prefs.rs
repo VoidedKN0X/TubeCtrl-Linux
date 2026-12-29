@@ -44,6 +44,8 @@ pub struct Prefs {
     /// Start new videos as sound only.
     pub audio_only: bool,
     pub autoplay_next: bool,
+    /// The next Short comes by itself when one ends.
+    pub auto_scroll_shorts: bool,
     pub resume: bool,
     pub seek_step_seconds: u32,
     pub gestures: bool,
@@ -111,6 +113,7 @@ impl Default for Prefs {
             background_play_chosen: false,
             audio_only: false,
             autoplay_next: true,
+            auto_scroll_shorts: false,
             resume: true,
             seek_step_seconds: 10,
             gestures: true,

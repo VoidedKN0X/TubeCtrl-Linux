@@ -48,9 +48,12 @@ def main():
     for lang in ('nl', 'fr', 'de'):
         p = os.path.join(ROOT, 'data', 'i18n', f'manual-{lang}.json')
         manual = json.load(open(p, encoding='utf-8')) if os.path.exists(p) else {}
+        out = os.path.join(ROOT, 'data', 'i18n', f'{lang}.json')
+        had = json.load(open(out, encoding='utf-8')) if os.path.exists(out) else {}
         table = {}
         for k in keys:
-            v = manual.get(k)
+            # (Some texts are only in the table itself: they stay.)
+            v = manual.get(k, had.get(k))
             if v is None:
                 missing.append((lang, k))
                 continue
@@ -59,7 +62,9 @@ def main():
                 missing.append((lang, k + '  (placeholders differ)'))
                 continue
             table[k] = v
-        json.dump(table, open(os.path.join(ROOT, 'data', 'i18n', f'{lang}.json'), 'w', encoding='utf-8'), ensure_ascii=False, indent=0, sort_keys=True)
+        for k in had.keys() - table.keys():
+            print(f'{lang}: no longer used by the code, left out: {k!r}')
+        json.dump(table, open(out, 'w', encoding='utf-8'), ensure_ascii=False, indent=0, sort_keys=True)
     with open(os.path.join(ROOT, 'data', 'i18n', 'missing.tsv'), 'w', encoding='utf-8') as f:
         for lang, k in missing:
             f.write(f'{lang}\t{k}\n')

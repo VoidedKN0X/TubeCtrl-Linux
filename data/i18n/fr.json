@@ -1,4 +1,9 @@
 {
+"Auto-scroll off": "Défilement automatique désactivé",
+"Auto-scroll on": "Défilement automatique activé",
+"Go to the next Short when one ends": "Passer au Short suivant quand un Short se termine",
+"Auto-scroll Shorts": "Défilement automatique des Shorts",
+"Sign in to like or dislike videos": "Connectez-vous pour aimer ou ne pas aimer des vidéos",
 "This phone's keyring didn't answer, so the lock is still on. Try again.": "Le trousseau de clés de ce téléphone n'a pas répondu, le verrouillage est donc toujours actif. Réessayez.",
 "Your library can't be read now": "Votre bibliothèque ne peut pas être lue pour le moment",
 "What this phone kept to check your PIN with is gone, so no PIN can be checked. Your PIN isn't wrong. \"Forgot PIN?\" starts over.": "Ce que ce téléphone gardait pour vérifier votre code a disparu : aucun code ne peut plus être vérifié. Votre code n'est pas faux. « Code oublié ? » permet de recommencer.",
