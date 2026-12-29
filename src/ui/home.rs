@@ -140,9 +140,9 @@ pub fn page(win: &Window) -> adw::NavigationPage {
     }
     let bar = tab_bar(&stack, &tabs);
     // The mini player sits just above the tab bar (it moves to the bottom of pushed screens).
-    let bottom = gtk::Box::new(gtk::Orientation::Vertical, 10);
+    let bottom = crate::ui::through::vertical(10);
     bottom.set_valign(gtk::Align::End);
-    let mini_slot = gtk::Box::new(gtk::Orientation::Vertical, 0);
+    let mini_slot = crate::ui::through::vertical(0);
     mini_slot.add_css_class("mini-slot-home");
     // The mini player floats over the page as the series' glass card (92%, unblurred, as the
     // Ctrl apps' MiniPlayer on Android); the tab bar blurs the page behind it (blurbar.rs).

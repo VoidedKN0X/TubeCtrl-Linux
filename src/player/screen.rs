@@ -17,7 +17,7 @@ use crate::i18n::{f, t};
 use crate::ui::cards::{self, Ctx};
 use crate::ui::fmt;
 use crate::ui::window::Window;
-use crate::ui::{images, rating, widgets};
+use crate::ui::{aside, images, rating, widgets};
 
 fn now_ms() -> i64 {
     glib::monotonic_time() / 1000
@@ -573,7 +573,8 @@ fn wire(win: &Window, p: &Rc<Player>, ui: &Rc<Ui>, down: gtk::Button, cc: gtk::B
             }
             let (Some(p), Some(ui)) = (pw.upgrade(), uiw.upgrade()) else { return };
             if mode.get() == 0 {
-                if dx.abs() > 24.0 && dx.abs() > dy.abs() && !p.is_live() {
+                let sideways = |g: &gtk::GestureDrag| dx.abs() > 24.0 && dx.abs() > dy.abs() && !(dx > 0.0 && aside::from_edge(g));
+                if !p.is_live() && (aside::right(g, dx, dy) || sideways(g)) {
                     mode.set(1);
                     g.set_state(gtk::EventSequenceState::Claimed);
                 } else if dy > 60.0 && dy.abs() > dx.abs() * 2.0 {
@@ -1188,6 +1189,7 @@ fn fill_description(win: &Window, p: &Rc<Player>, content: &gtk::Box, told: &Tol
             }
             glib::Propagation::Stop
         });
+        crate::ui::links::free(&l);
         card.append(&l);
         content.append(&card);
     }

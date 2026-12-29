@@ -51,6 +51,7 @@ impl Window {
         crate::ui::cover::install(&win, &overlay);
         crate::ui::calm::dialogs(&win);
         crate::ui::inview::pages(&win);
+        crate::ui::touchtext::install(&win);
         crate::ui::widgets::watch_press(&win);
         // Closing the window stops playback and quits, unless Background playback is on (then it
         // keeps playing, with the lock screen's media controls) or new-video checks keep TubeCtrl

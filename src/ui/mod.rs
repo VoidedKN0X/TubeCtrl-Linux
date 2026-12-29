@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 pub mod fit;
 pub mod unreadable;
+pub mod aside;
 pub mod aspect;
 pub mod backup;
 // The shared blurbar.rs is identical in every Ctrl app; not every app uses all of it.
@@ -17,6 +18,7 @@ pub mod fmt;
 pub mod home;
 pub mod images;
 pub mod library;
+pub mod links;
 pub mod cover;
 pub mod calm;
 pub mod inview;
@@ -34,6 +36,8 @@ pub mod settings;
 pub mod shorts;
 pub mod signin;
 pub mod subs;
+pub mod through;
+pub mod touchtext;
 pub mod util;
 pub mod widgets;
 pub mod window;

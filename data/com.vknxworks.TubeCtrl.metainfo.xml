@@ -68,6 +68,14 @@
     <content_attribute id="language-profanity">moderate</content_attribute>
   </content_rating>
   <releases>
+    <release version="1.1.15" date="2026-12-29">
+      <description>
+        <p>Swiping to the right over a video looks for a later moment, also with a quick swipe. Before, a quick swipe closed the video. Swiping from the edge of the screen still goes back.</p>
+        <p>Comments scroll when your finger starts on their text, and a description scrolls when it starts on a link. Before, the finger marked the text or held on to the link. With a mouse you still mark and copy text.</p>
+        <p>The strips beside the tab bar and the small player no longer swallow taps: what you see there opens, and the list scrolls from there.</p>
+      </description>
+      <url type="details">https://github.com/VoidedKN0X/TubeCtrl-Linux/releases/tag/v1.1.15</url>
+    </release>
     <release version="1.1.14" date="2026-12-29">
       <description>
         <p>Shorts can be liked and disliked. Your own rating shows, the number goes along, another tap takes it back, and when YouTube refuses it the button goes back with YouTube's reason. A tap on the title or on "...more" opens the description, with the channel, the views, the date and the links.</p>
