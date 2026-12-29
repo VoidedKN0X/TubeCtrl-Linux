@@ -46,6 +46,8 @@ impl Window {
             .width_request(360)
             .height_request(140)
             .build();
+        // (Otherwise it leaves nothing of the search below the field.)
+        crate::ui::room::only_with(&win, &bottom_slot);
         crate::ui::cover::install(&win, &overlay);
         crate::ui::calm::dialogs(&win);
         crate::ui::widgets::watch_press(&win);
