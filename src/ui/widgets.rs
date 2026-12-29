@@ -477,6 +477,7 @@ pub fn empty(icon: &str, title: &str, body: Option<&str>) -> adw::StatusPage {
 pub fn empty_with_button(icon: &str, title: &str, body: Option<&str>, button: &str, on: impl Fn() + 'static) -> adw::StatusPage {
     let s = empty(icon, title, body);
     let b = gtk::Button::builder().label(button).halign(gtk::Align::Center).css_classes(["pill", "suggested-action"]).build();
+    crate::ui::fit::button(&b);
     b.connect_clicked(move |_| on());
     s.set_child(Some(&b));
     s

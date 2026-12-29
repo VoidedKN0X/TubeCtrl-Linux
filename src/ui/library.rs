@@ -64,6 +64,8 @@ fn fill(win: &Window, body: &gtk::Box, place: &std::rc::Rc<std::cell::Cell<f64>>
     let w = win.clone();
     all.connect_clicked(move |_| open_history(&w));
     head.append(&all);
+    // (Large text: the button stands below the heading when there is no room beside it.)
+    crate::ui::fit::row(&head);
     body.append(&head);
     if lib.history.is_empty() {
         let msg = if crate::data::prefs::load().history_enabled { t("Videos you watch show up here.") } else { t("Watch history is off (Settings).") };

@@ -139,8 +139,11 @@ fn empty(win: &Window) -> gtk::Widget {
     let w = win.clone();
     let find = gtk::Button::builder().label(t("Find channels")).css_classes(["pill"]).build();
     find.connect_clicked(move |_| crate::ui::search::open(&w, None));
-    b.append(&imp);
-    b.append(&find);
+    // (Large text: they take a second line instead of making the page wider than the screen.)
+    for x in [&imp, &find] {
+        crate::ui::fit::button(x);
+        b.append(x);
+    }
     s.set_child(Some(&b));
     s.upcast()
 }
