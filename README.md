@@ -56,8 +56,8 @@ gaps on the seek bar; a skip notice with Undo; minimum length; optional anonymou
 your own server/mirror; the time SponsorBlock saved you on the You page. Asked privately: only the
 first four characters of the video ID's SHA-256 are sent.
 
-**Return YouTube Dislike** counts, and **DeArrow** titles and thumbnails (optional, same private
-hash-prefix lookup).
+**Return YouTube Dislike** counts, and **DeArrow** titles and thumbnails (both off until you turn them on;
+looked up by the same hash prefix, but the thumbnails' picture server gets the video's ID).
 
 **Browsing**
 - Tabs Home, Shorts, Subscriptions, Library on the floating Ctrl tab bar (icons only, the names as
@@ -192,7 +192,17 @@ the release notes, and check where it was built with the [GitHub CLI](https://cl
 
 ## Privacy
 
-TubeCtrl has no server of its own and no analytics. It only talks to the servers and services you set up or that the app is for, and sends your data, sign-ins and keys nowhere else.
+TubeCtrl has no server of its own and no analytics. It only talks to:
+
+- **YouTube** and Google's sign-in (only if you sign in), and YouTube's picture and search-suggestion
+  servers
+- **SponsorBlock** (sponsor.ajay.app, or the mirror you enter), when it is on: the first four characters
+  of a hash of the video's ID
+- **DeArrow**, off until you turn its titles or thumbnails on: the same four characters, and with the
+  thumbnails on, its picture server gets the video's ID
+- **Return YouTube Dislike**, when it is on: the video's ID
+
+The links on the You page and the links you tap open in your browser.
 
 ## Security
 
