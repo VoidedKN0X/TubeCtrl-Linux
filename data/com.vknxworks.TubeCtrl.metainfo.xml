@@ -68,6 +68,13 @@
     <content_attribute id="language-profanity">moderate</content_attribute>
   </content_rating>
   <releases>
+    <release version="1.1.14" date="2026-12-29">
+      <description>
+        <p>Shorts can be liked and disliked. Your own rating shows, the number goes along, another tap takes it back, and when YouTube refuses it the button goes back with YouTube's reason. A tap on the title or on "...more" opens the description, with the channel, the views, the date and the links.</p>
+        <p>"Auto-scroll Shorts", off at first: when a Short ends, the next one comes by itself. Switch it with the "Auto" button beside a Short or in Settings; where there is no room for the button it is in the "More" menu. It waits while a description, a menu or the lock is open, while you hold the Short, while it is paused and while another app is in front. Without a connection, and at the end of the list, the Short repeats.</p>
+      </description>
+      <url type="details">https://github.com/VoidedKN0X/TubeCtrl-Linux/releases/tag/v1.1.14</url>
+    </release>
     <release version="1.1.13" date="2026-12-29">
       <url type="details">https://github.com/VoidedKN0X/TubeCtrl-Linux/releases/tag/v1.1.13</url>
     </release>

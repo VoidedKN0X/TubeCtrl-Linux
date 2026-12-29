@@ -4,6 +4,16 @@ What changed in each release of TubeCtrl for Linux, newest first. Every release 
 
 This file follows the release list in the app's AppStream metadata (`data/com.vknxworks.TubeCtrl.metainfo.xml`), which is what GNOME Software shows.
 
+## v1.1.14 (2026-12-29)
+
+Shorts can be liked and disliked. Your own rating shows, the number goes along, another tap takes it back, and when YouTube refuses it the button goes back with YouTube's reason. A tap on the title or on "...more" opens the description, with the channel, the views, the date and the links.
+
+**New:** "Auto-scroll Shorts", off at first: when a Short ends, the next one comes by itself. Switch it with the "Auto" button beside a Short or in Settings; where there is no room for the button it is in the "More" menu. It waits while a description, a menu or the lock is open, while you hold the Short, while it is paused and while another app is in front. Without a connection, and at the end of the list, the Short repeats.
+
+**Better:** In the lists, a tap on a channel's picture opens that channel; before, it opened the video. Signed out, a tap on like or dislike says that you need to sign in; before, on a Short nothing happened. The description of a video opens at its beginning. A long press on a Short no longer pauses it. Holding a video that is only half in sight, at the edge of a list, opens its menu; before, it could open the video.
+
+Checked on a PC with the phone's system and a made-up YouTube: likes and dislikes with slow, refused and missing answers and while swiping on, the description and the buttons at normal and twice the text size, upright, on the side and in low windows, auto-scroll with the lock, another app in front, no connection, a Short that can't be played and the end of the list, 70 Shorts in a row without the memory growing, and 100 starts in a row. Checked on a Fairphone 6, also with a made-up YouTube: the update from 1.1.13 with an app PIN, changing the PIN, likes, the description, a channel's picture and auto-scroll. Not tried: the real YouTube with an account, and turning the phone itself.
+
 ## v1.1.13 (2026-12-29)
 
 Typing with the phone on its side: when the keyboard leaves only a low strip of the window, the search keeps its field and the cursor in sight; the tab bar and the small player step aside meanwhile. A question you type in keeps the cursor when the keyboard opens.
