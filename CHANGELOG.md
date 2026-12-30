@@ -4,6 +4,12 @@ What changed in each release of TubeCtrl for Linux, newest first. Every release 
 
 This file follows the release list in the app's AppStream metadata (`data/com.vknxworks.TubeCtrl.metainfo.xml`), which is what GNOME Software shows.
 
+## v1.1.21 (2026-12-30)
+
+**"Forgot PIN?"** now asks this phone's keyring first. When the keyring was shut and its question was closed or not answered, the library, the sign-in to YouTube and the cached pictures were deleted, and only then it turned out that the lock couldn't go. Now nothing is deleted until the keyring is open. (Found in tests on a PC with the phone's system.)
+
+Tested on a PC with the phone's system and made-up data: "Forgot PIN?" refused at the phone's question, with the keyring's question closed, not answered for two minutes and answered after 25 seconds, and a PIN typed meanwhile, with the app's files compared before and after; the PIN page; the pages in a window 360 px wide, in normal and larger text, in German and French; the first pages left alone for 30 seconds. On a Fairphone 6: the update from 1.1.20 with a PIN, a wrong and the right PIN, "Forgot PIN?" refused, five starts while locked. Not tried: the phone's own password prompt and fingerprint reader.
+
 ## v1.1.20 (2026-12-30)
 
 **Very large text:** titles of videos get up to four lines, and the "Subscribe" button stands under a channel's name instead of squeezing it to a few letters a line. The hints in empty fields get smaller letters instead of being cut off, and of tabs and filters the chosen one is always in view.
