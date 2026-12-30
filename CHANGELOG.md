@@ -4,6 +4,16 @@ What changed in each release of TubeCtrl for Linux, newest first. Every release 
 
 This file follows the release list in the app's AppStream metadata (`data/com.vknxworks.TubeCtrl.metainfo.xml`), which is what GNOME Software shows.
 
+## v1.1.20 (2026-12-30)
+
+**Very large text:** titles of videos get up to four lines, and the "Subscribe" button stands under a channel's name instead of squeezing it to a few letters a line. The hints in empty fields get smaller letters instead of being cut off, and of tabs and filters the chosen one is always in view.
+
+**Screen readers:** the search field and the other fields are read out with their name.
+
+**One line in About** ("ad-free, telemetry-free") was in English in every language; it's translated now.
+
+Tested on a PC with the phone's system and a made-up YouTube: 41 pages, menus and small windows, light and dark, in normal and in very large text, in English, German and French, upright and on its side; the keyring shut, refused, asked again, and opened later, with a filled library and with a PIN, and with the newer keyring service oo7, new and moved over; the PIN page with a keyboard and by touch, "Forgot PIN?" refused and agreed to; 400 starts, half of them locked. On a Fairphone 6, without YouTube: the update from 1.1.19 with a PIN and a filled library, a wrong and the right PIN, "Forgot PIN?" refused, five starts while locked. Not tried: the real YouTube, a real sign-in, the phone's own password prompt and fingerprint reader.
+
 ## v1.1.19 (2026-12-30)
 
 a link like `youtube:ID` opens its video now; the system handed such links to TubeCtrl, but it said it didn't know them.
