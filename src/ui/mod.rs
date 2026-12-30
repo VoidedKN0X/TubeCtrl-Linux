@@ -37,6 +37,7 @@ pub mod shorts;
 pub mod signin;
 pub mod subs;
 pub mod through;
+mod title_slot;
 pub mod touchtext;
 pub mod util;
 pub mod widgets;

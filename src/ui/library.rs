@@ -60,7 +60,7 @@ fn fill(win: &Window, body: &gtk::Box, place: &std::rc::Rc<std::cell::Cell<f64>>
     head.set_margin_top(14);
     head.set_margin_bottom(8);
     head.append(&gtk::Label::builder().label(t("History")).xalign(0.0).hexpand(true).css_classes(["section-title"]).build());
-    let all = gtk::Button::builder().label(t("See all")).css_classes(["flat"]).build();
+    let all = gtk::Button::builder().label(t("See all")).css_classes(["flat"]).halign(gtk::Align::End).build();
     let w = win.clone();
     all.connect_clicked(move |_| open_history(&w));
     head.append(&all);
@@ -224,6 +224,7 @@ pub fn open_history(win: &Window) {
     let w = win.clone();
     let clear = widgets::icon_button("edit-clear-all-symbolic", t("Clear history"), move |_| widgets::clear_history(&w));
     clear.add_css_class("square-button");
+    clear.set_valign(gtk::Align::Center);
     header.pack_end(&clear);
     win.push(&page);
     // With history sync on: what you watched on your other devices, read now (three pages).
@@ -273,6 +274,7 @@ pub fn open_local_playlist(win: &Window, id: &str) {
         crate::ui::menus::sheet(&w, t("Playlist"), a);
     });
     more.add_css_class("square-button");
+    more.set_valign(gtk::Align::Center);
     header.pack_end(&more);
     win.push(&page);
 }

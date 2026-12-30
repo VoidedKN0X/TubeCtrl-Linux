@@ -135,13 +135,13 @@ fn fill(win: &Window, body: &gtk::Box) {
     body.append(&g.root);
 
     // SponsorBlock, RYD, DeArrow.
-    let g = Group::new(Some(t("SponsorBlock and more"))).with_footer(t("These community services only get video IDs (SponsorBlock and DeArrow just the first characters of their hash), never anything about you."));
+    let g = Group::new(Some(t("SponsorBlock and more"))).with_footer(t("These community services only get video IDs, or just the first characters of their hash, never your account or your library."));
     let w = win.clone();
     let sb_sub = if s.sb_enabled { t("Skips sponsors and more, per category") } else { t("Off") };
     g.add(&widgets::nav_row(t("SponsorBlock"), Some(sb_sub), Some("tube-sponsorblock-symbolic"), move || crate::ui::sb_settings::open(&w)));
     g.add(&widgets::switch_row(t("Return YouTube Dislike"), Some(t("Shows the dislike count YouTube hides, estimated by returnyoutubedislike.com")), Some("tube-dislike-symbolic"), s.ryd_enabled, |v| update(|p| p.ryd_enabled = v)));
     g.add(&widgets::switch_row(t("DeArrow titles"), Some(t("Titles written by people instead of clickbait (dearrow.ajay.app)")), Some("text-editor-symbolic"), s.dearrow_titles, |v| update(|p| p.dearrow_titles = v)));
-    g.add(&widgets::switch_row(t("DeArrow thumbnails"), Some(t("Pictures people picked from the video instead of clickbait ones")), Some("camera-photo-symbolic"), s.dearrow_thumbnails, |v| update(|p| p.dearrow_thumbnails = v)));
+    g.add(&widgets::switch_row(t("DeArrow thumbnails"), Some(t("Pictures people picked from the video instead of clickbait ones. DeArrow's picture server gets the video's ID.")), Some("camera-photo-symbolic"), s.dearrow_thumbnails, |v| update(|p| p.dearrow_thumbnails = v)));
     body.append(&g.root);
 
     // Feeds.

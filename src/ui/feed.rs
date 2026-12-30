@@ -165,10 +165,10 @@ async fn load_all(sub_ids: Vec<String>, recent: Vec<Video>, explore: bool, relat
         }
     }
     if d.recommended.is_empty() && d.subs.is_empty() && d.because.is_none() && d.explore.is_empty() {
-        if let (true, Some(e)) = (asked, error.take()) {
-            return Err(e);
+        match error {
+            Some(e) if asked => return Err(e),
+            e => d.error = e,
         }
-        d.error = error;
     }
     Ok(d)
 }
@@ -296,7 +296,10 @@ fn show(win: &Window, d: &HomeData, chip: &str, again: &Again, rotation: &RefCel
         let rest: &[Video] = if account_feed { &rec_all[rec.len()..] } else { &d.related[d.related.len().min(BECAUSE_FIRST)..] };
         first.items = rest.iter().filter(|v| !shown.contains(&v.id)).cloned().map(Item::Video).collect();
         source = HomeMore { shown, recent: d.recent.clone(), first_related_token: d.related_token.clone(), subs: subs_all[subs.len()..].to_vec(), explore };
-        first.continuation = source.start(if account_feed { d.rec_token.as_deref() } else { None });
+        // (Nothing came: the reason and its "Retry" for the whole page, no second one under it.)
+        if d.error.is_none() {
+            first.continuation = source.start(if account_feed { d.rec_token.as_deref() } else { None });
+        }
         if !first.items.is_empty() || first.continuation.is_some() {
             section_row(&mut rows, if account_feed { t("More recommendations") } else { t("More to watch") });
         }
@@ -337,7 +340,7 @@ fn show(win: &Window, d: &HomeData, chip: &str, again: &Again, rotation: &RefCel
         let source = source.clone();
         async move { source.page(&tok, &Live).await }
     });
-    if chip == "all" && !account_feed {
+    if chip == "all" && !account_feed && d.error.is_none() {
         list.set_end_text(t("That's all for now. Signed out, YouTube has no Home feed of its own: these were videos like the ones you watched, the newest from your subscriptions and Explore. Refresh for new ones, or search."));
     }
     list.widget().upcast()

@@ -16,10 +16,10 @@ fn show(win: &Window, p: PlaylistPage) -> gtk::Widget {
     head.set_margin_start(20);
     head.set_margin_end(20);
     head.set_margin_bottom(14);
-    head.append(&gtk::Label::builder().label(&p.title).xalign(0.0).wrap(true).wrap_mode(gtk::pango::WrapMode::WordChar).css_classes(["channel-name"]).build());
+    head.append(&gtk::Label::builder().label(&p.title).xalign(0.0).wrap(true).wrap_mode(gtk::pango::WrapMode::WordChar).lines(3).ellipsize(gtk::pango::EllipsizeMode::End).css_classes(["channel-name"]).build());
     let meta: Vec<&str> = [p.channel.as_str(), p.count_text.as_str()].into_iter().filter(|s| !s.is_empty()).collect();
     if !meta.is_empty() {
-        head.append(&gtk::Label::builder().label(meta.join(" · ")).xalign(0.0).wrap(true).css_classes(["card-subtitle"]).build());
+        head.append(&gtk::Label::builder().label(meta.join(" · ")).xalign(0.0).wrap(true).wrap_mode(gtk::pango::WrapMode::WordChar).lines(3).ellipsize(gtk::pango::EllipsizeMode::End).css_classes(["card-subtitle"]).build());
     }
     if !p.description.is_empty() {
         head.append(&gtk::Label::builder().label(&p.description).xalign(0.0).wrap(true).wrap_mode(gtk::pango::WrapMode::WordChar).lines(3).ellipsize(gtk::pango::EllipsizeMode::End).css_classes(["dim-label"]).build());

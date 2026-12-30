@@ -818,7 +818,7 @@ fn fill_details(ui: &Rc<Ui>, p: &Rc<Player>) {
     let title_l = gtk::Label::builder().label(&title).xalign(0.0).wrap(true).wrap_mode(gtk::pango::WrapMode::WordChar).lines(3).ellipsize(gtk::pango::EllipsizeMode::End).width_chars(1).css_classes(["watch-title"]).build();
     head.append(&title_l);
     let meta_markup = format!("{}  <b>{}</b>", glib::markup_escape_text(&meta), glib::markup_escape_text(t("...more")));
-    head.append(&gtk::Label::builder().label(meta_markup).use_markup(true).xalign(0.0).wrap(true).width_chars(1).css_classes(["card-subtitle"]).build());
+    head.append(&gtk::Label::builder().label(meta_markup).use_markup(true).xalign(0.0).wrap(true).wrap_mode(gtk::pango::WrapMode::WordChar).width_chars(1).css_classes(["card-subtitle"]).build());
     let head_b = gtk::Button::builder().child(&head).css_classes(["card-button", "watch-head"]).build();
     {
         let (w, pw) = (win.clone(), Rc::downgrade(p));

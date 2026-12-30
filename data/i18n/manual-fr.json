@@ -1,4 +1,5 @@
 {
+"Couldn't confirm it's you. Nothing was deleted.": "Impossible de confirmer que c'est vous. Rien n'a été supprimé.",
 "\"Because you watched\" on Home": "« Parce que vous avez regardé » sur l'accueil",
 "\"Like and subscribe\" and similar reminders": "« Likez et abonnez-vous » et rappels semblables",
 "...more": "...plus",
@@ -237,7 +238,7 @@
 "Paid promotion, paid referrals and direct advertisements": "Promotion payée, parrainages payés et publicités directes",
 "Parts of music videos without music": "Les parties des clips musicaux sans musique",
 "Pick where to keep it, such as a cloud folder": "Choisissez où le garder, par exemple un dossier cloud",
-"Pictures people picked from the video instead of clickbait ones": "Des images choisies dans la vidéo par des personnes au lieu de pièges à clics",
+"Pictures people picked from the video instead of clickbait ones. DeArrow's picture server gets the video's ID.": "Des images choisies dans la vidéo par des personnes au lieu de pièges à clics. Le serveur d'images de DeArrow reçoit l'ID de la vidéo.",
 "Play all": "Tout lire",
 "Play as audio only": "Lire en audio uniquement",
 "Play next": "Lire ensuite",
@@ -400,7 +401,7 @@
 "The part of the video most people are looking for": "La partie de la vidéo que la plupart des gens cherchent",
 "The whole video shows a product or service the creator got free or early": "Toute la vidéo montre un produit ou service que le créateur a reçu gratuitement ou en avance",
 "Theme": "Thème",
-"These community services only get video IDs (SponsorBlock and DeArrow just the first characters of their hash), never anything about you.": "Ces services communautaires ne reçoivent que des ID de vidéos (SponsorBlock et DeArrow seulement les premiers caractères de leur hachage), jamais rien sur vous.",
+"These community services only get video IDs, or just the first characters of their hash, never your account or your library.": "Ces services communautaires ne reçoivent que des ID de vidéos, ou seulement les premiers caractères de leur hachage, jamais votre compte ni votre bibliothèque.",
 "This build has no browser view: sign in with a code instead": "Cette version n'a pas de vue navigateur : connectez-vous avec un code",
 "This channel doesn't exist": "Cette chaîne n'existe pas",
 "This live stream or premiere hasn't started yet": "Ce direct ou cette première n'a pas encore commencé",
@@ -599,5 +600,6 @@
 "Settings: some are back to what they were at the start. Check them.": "Paramètres : certains sont revenus à leur valeur de départ. Vérifiez-les.",
 "Library: some subscriptions, history or playlists may be missing.": "Bibliothèque : il peut manquer des abonnements, de l'historique ou des playlists.",
 "This phone's keyring isn't answering, so nothing was exported or restored. Try again in a moment; if this keeps happening, restart the phone.": "Le trousseau de ce téléphone ne répond pas, donc rien n'a été exporté ni restauré. Réessayez dans un instant ; si cela continue, redémarrez le téléphone.",
-"This couldn't be saved. Is this phone's storage full?": "Cela n'a pas pu être enregistré. Le stockage de ce téléphone est-il plein ?"
+"This couldn't be saved. Is this phone's storage full?": "Cela n'a pas pu être enregistré. Le stockage de ce téléphone est-il plein ?",
+"Confirm with your phone's password": "Confirmez avec le mot de passe de votre téléphone"
 }

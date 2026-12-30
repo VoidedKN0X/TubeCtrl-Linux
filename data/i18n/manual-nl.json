@@ -1,4 +1,5 @@
 {
+"Couldn't confirm it's you. Nothing was deleted.": "Kon niet bevestigen dat jij het bent. Er is niets verwijderd.",
 "\"Because you watched\" on Home": "\"Omdat je ... hebt bekeken\" op Start",
 "\"Like and subscribe\" and similar reminders": "\"Like en abonneer\" en vergelijkbare herinneringen",
 "...more": "...meer",
@@ -237,7 +238,7 @@
 "Paid promotion, paid referrals and direct advertisements": "Betaalde promotie, betaalde verwijzingen en directe reclame",
 "Parts of music videos without music": "Delen van muziekvideo's zonder muziek",
 "Pick where to keep it, such as a cloud folder": "Kies waar je het bewaart, bijvoorbeeld een cloudmap",
-"Pictures people picked from the video instead of clickbait ones": "Beelden die mensen uit de video kozen in plaats van clickbait",
+"Pictures people picked from the video instead of clickbait ones. DeArrow's picture server gets the video's ID.": "Beelden die mensen uit de video kozen in plaats van clickbait. De afbeeldingsserver van DeArrow krijgt de ID van de video.",
 "Play all": "Alles afspelen",
 "Play as audio only": "Afspelen als alleen geluid",
 "Play next": "Hierna afspelen",
@@ -400,7 +401,7 @@
 "The part of the video most people are looking for": "Het deel van de video waar de meeste mensen naar zoeken",
 "The whole video shows a product or service the creator got free or early": "De hele video toont een product of dienst die de maker gratis of vroeg kreeg",
 "Theme": "Thema",
-"These community services only get video IDs (SponsorBlock and DeArrow just the first characters of their hash), never anything about you.": "Deze gemeenschapsdiensten krijgen alleen video-ID's (SponsorBlock en DeArrow alleen de eerste tekens van de hash), nooit iets over jou.",
+"These community services only get video IDs, or just the first characters of their hash, never your account or your library.": "Deze gemeenschapsdiensten krijgen alleen video-ID's, of enkel de eerste tekens van de hash, nooit je account of je bibliotheek.",
 "This build has no browser view: sign in with a code instead": "Deze versie heeft geen browserweergave: meld je aan met een code",
 "This channel doesn't exist": "Dit kanaal bestaat niet",
 "This live stream or premiere hasn't started yet": "Deze livestream of première is nog niet begonnen",
@@ -599,5 +600,6 @@
 "Settings: some are back to what they were at the start. Check them.": "Instellingen: sommige staan weer zoals in het begin. Kijk ze na.",
 "Library: some subscriptions, history or playlists may be missing.": "Bibliotheek: er kunnen abonnementen, geschiedenis of afspeellijsten ontbreken.",
 "This phone's keyring isn't answering, so nothing was exported or restored. Try again in a moment; if this keeps happening, restart the phone.": "De sleutelbos van deze telefoon antwoordt niet, dus er is niets geëxporteerd of hersteld. Probeer het zo opnieuw; blijft dit gebeuren, herstart dan de telefoon.",
-"This couldn't be saved. Is this phone's storage full?": "Dit kon niet worden opgeslagen. Is de opslag van deze telefoon vol?"
+"This couldn't be saved. Is this phone's storage full?": "Dit kon niet worden opgeslagen. Is de opslag van deze telefoon vol?",
+"Confirm with your phone's password": "Bevestig met het wachtwoord van je telefoon"
 }

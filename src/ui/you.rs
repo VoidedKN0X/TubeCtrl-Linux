@@ -82,7 +82,7 @@ fn fill_top(win: &Window, body: &gtk::Box) {
     hero.set_margin_end(20);
     hero.set_margin_top(6);
     hero.append(&gtk::Label::builder().label(t("Time SponsorBlock saved you")).xalign(0.0).wrap(true).wrap_mode(gtk::pango::WrapMode::WordChar).css_classes(["hero-label"]).build());
-    hero.append(&gtk::Label::builder().label(minutes(lib.stats.sb_saved_ms)).xalign(0.0).css_classes(["big-number", "numeric"]).build());
+    hero.append(&gtk::Label::builder().label(minutes(lib.stats.sb_saved_ms)).xalign(0.0).wrap(true).wrap_mode(gtk::pango::WrapMode::WordChar).natural_wrap_mode(gtk::NaturalWrapMode::None).css_classes(["big-number", "numeric"]).build());
     hero.append(&gtk::Label::builder().label(p("{n} segment skipped", "{n} segments skipped", lib.stats.sb_skips as i64, &[])).xalign(0.0).wrap(true).css_classes(["hero-sub"]).build());
     hero.set_visible(!locked);
     body.append(&hero);
@@ -177,7 +177,7 @@ pub fn open(win: &Window) {
     sub.set_margin_start(20);
     sub.set_margin_end(20);
     body.append(&sub);
-    for s in [f("TubeCtrl {a0} · VKNXWorks", &[("a0", &env!("CARGO_PKG_VERSION"))]).to_uppercase(), "AD-FREE · TELEMETRY-FREE · AARCH64".to_string()] {
+    for s in [f("TubeCtrl {a0} · VKNXWorks", &[("a0", &env!("CARGO_PKG_VERSION"))]).to_uppercase(), "AD-FREE · TELEMETRY-FREE · ARM64".to_string()] {
         // Wraps (centred) when large text makes it wider than the screen.
         body.append(&gtk::Label::builder().label(s).css_classes(["ctrl-label"]).wrap(true).wrap_mode(gtk::pango::WrapMode::WordChar).justify(gtk::Justification::Center).margin_top(10).margin_start(20).margin_end(20).build());
     }
