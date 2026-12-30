@@ -226,7 +226,7 @@ pub fn page(win: &Window) -> adw::NavigationPage {
             let s = stack.clone();
             steps.push((tab, Rc::new(move || s.set_visible_child_name(tab))));
         }
-        for p in ["search/linux phone", "you", "settings", "channel/@YouTube", "watch/jNQXAC9IVRw", "sponsorblock", "history", "comments/jNQXAC9IVRw", "watch-later", "search/gtk"] {
+        for p in ["search/linux phone", "you", "settings", "channel/@YouTube", "watch/jNQXAC9IVRw", "sponsorblock", "history", "comments/jNQXAC9IVRw", "watch-later", "search/gtk", "playlist/PLtest1", "local-playlist/local1", "signin", "signin-code"] {
             let (w, s) = (win.clone(), stack.clone());
             steps.push((p, Rc::new(move || {
                 s.set_visible_child_name("home");

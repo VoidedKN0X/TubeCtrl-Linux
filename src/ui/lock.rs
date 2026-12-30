@@ -172,6 +172,17 @@ impl Pad {
         self.message.set_label(text);
         if error { self.message.add_css_class("error-text") } else { self.message.remove_css_class("error-text") }
     }
+    /// Back to where the text is: on its side the page is longer than the window, and who had scrolled down to the last digits
+    /// saw neither the dots nor "Wrong PIN". (Once after a try and at a new step, never from the countdown: the page would go
+    /// up every second.)
+    fn to_top(&self) {
+        if let Some(v) = self.root.ancestor(gtk::Viewport::static_type()).and_downcast::<gtk::Viewport>() {
+            v.set_scroll_to_focus(false);
+            if let Some(a) = v.vadjustment() {
+                a.set_value(0.0);
+            }
+        }
+    }
     fn shake(&self) {
         let w = self.dots.clone();
         let start = glib::monotonic_time();
@@ -259,10 +270,18 @@ impl Pad {
                 }
                 return glib::Propagation::Stop;
             }
+            use gtk::gdk::Key;
+            if matches!(k, Key::Tab | Key::ISO_Left_Tab | Key::Up | Key::Down | Key::Left | Key::Right) {
+                scrolled(&me.root, true);
+            }
             glib::Propagation::Proceed
         });
         self.root.add_controller(key);
         self.root.set_focusable(true);
+        // Opened on its side the page went to its end: it had followed the focus, which is on the whole pad. The title and
+        // the dots were out of sight. (The first Tab or arrow key makes it follow again.)
+        self.root.connect_map(|r| scrolled(r, false));
+        self.root.connect_unmap(|r| scrolled(r, true));
         keep_keys(&self.root);
         // Focused once on screen too (before that it can't be, and keys, Esc to go back among them, would go nowhere).
         self.root.connect_map(|r| {
@@ -271,6 +290,13 @@ impl Pad {
                 r.grab_focus();
             });
         });
+    }
+}
+
+/// Whether the page follows the focus.
+fn scrolled(pad: &gtk::Box, follow: bool) {
+    if let Some(v) = pad.ancestor(gtk::Viewport::static_type()).and_downcast::<gtk::Viewport>() {
+        v.set_scroll_to_focus(follow);
     }
 }
 
@@ -467,6 +493,7 @@ pub fn lock_screen(win: &Window) {
                 } else {
                     p.set_message(&refused(r), true);
                     p.shake();
+                    p.to_top();
                 }
             });
         })
@@ -558,6 +585,7 @@ async fn owner_agrees(win: &Window, p: &Pad) -> bool {
     }
     if !yes {
         p.set_message(t("Couldn't confirm it's you. Nothing was deleted."), true);
+        p.to_top();
     }
     yes
 }
@@ -701,6 +729,7 @@ pub fn pin_request(win: &Window, req: Request, done: impl Fn() + 'static) {
             p.show_dots(0);
             p.show_confirm(false);
             p.shake();
+            p.to_top();
         })
     };
     let next: Rc<dyn Fn()> = {
@@ -787,6 +816,7 @@ pub fn pin_request(win: &Window, req: Request, done: impl Fn() + 'static) {
                         } else {
                             step.set(1);
                             p.set_message(&message(), false);
+                            p.to_top();
                         }
                     });
                 }
@@ -801,6 +831,7 @@ pub fn pin_request(win: &Window, req: Request, done: impl Fn() + 'static) {
                     p.show_confirm(false);
                     step.set(2);
                     p.set_message(&message(), false);
+                    p.to_top();
                 }
                 _ => {
                     if pin != *first.borrow() {
