@@ -4,6 +4,16 @@ What changed in each release of TubeCtrl for Linux, newest first. Every release 
 
 This file follows the release list in the app's AppStream metadata (`data/com.vknxworks.TubeCtrl.metainfo.xml`), which is what GNOME Software shows.
 
+## v1.1.18 (2026-12-30)
+
+a damaged thumbnail or channel picture could keep the phone busy for as long as TubeCtrl was open. TubeCtrl now leaves such a picture out. For the same reason it never shows JPEG XL pictures or drawings (SVG).
+
+**Fixed:** with the phone on its side, "Wrong PIN" was out of sight when you had scrolled down to the last digits. The page now goes back to its top after a wrong PIN.
+
+**Better:** long page titles, such as a playlist's name, may take three lines before they are cut.
+
+Checked on a PC with the phone's system and made-up data: 17 pages in German and French with large text and with long names; damaged pictures in the subscriptions, in the search results and beside a video, with ordinary ones between them; the lock page on its side; 400 starts one after another, half of them with the app lock on and half on one processor core. On a Fairphone 6: updated over 1.1.17 with an app PIN, and "Forgot PIN?" refused and confirmed with a stand-in for the phone's question. Not tried: YouTube itself, damaged pictures on the phone itself, the phone's own password question with a real password, and a real finger on the screen.
+
 ## v1.1.17 (2026-12-30)
 
 "Forgot PIN?" on the lock screen asks for your phone's password before it erases anything. A wrong password, or closing the question, erases nothing.
