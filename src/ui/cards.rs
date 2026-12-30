@@ -212,11 +212,11 @@ pub fn video_row(win: &Window, v: &Video, ctx: &Ctx) -> gtk::Widget {
     row.append(&thumb);
     let text = gtk::Box::new(gtk::Orientation::Vertical, 2);
     text.set_hexpand(true);
-    let title = gtk::Label::builder().label(title_of(v)).xalign(0.0).wrap(true).wrap_mode(gtk::pango::WrapMode::WordChar).lines(2).ellipsize(gtk::pango::EllipsizeMode::End).width_chars(1).css_classes(["row-title"]).build();
+    let title = gtk::Label::builder().label(title_of(v)).xalign(0.0).wrap(true).wrap_mode(gtk::pango::WrapMode::WordChar).lines(if large_text() { 4 } else { 2 }).ellipsize(gtk::pango::EllipsizeMode::End).width_chars(1).css_classes(["row-title"]).build();
     text.append(&title);
     let meta = fmt::video_meta(v, true);
     if !meta.is_empty() {
-        text.append(&gtk::Label::builder().label(meta).xalign(0.0).wrap(true).wrap_mode(gtk::pango::WrapMode::WordChar).lines(3).ellipsize(gtk::pango::EllipsizeMode::End).width_chars(1).css_classes(["card-subtitle"]).build());
+        text.append(&gtk::Label::builder().label(meta).xalign(0.0).wrap(true).wrap_mode(gtk::pango::WrapMode::WordChar).lines(if large_text() { 5 } else { 3 }).ellipsize(gtk::pango::EllipsizeMode::End).width_chars(1).css_classes(["card-subtitle"]).build());
     }
     row.append(&text);
     row.append(&more_button(win, v, ctx));
@@ -230,7 +230,7 @@ pub fn short_card(win: &Window, v: &Video, width: i32) -> gtk::Widget {
     root.add_css_class("shorts-card");
     let (thumb, pic) = thumbnail(win, v, Thumb::Short(width));
     root.append(&thumb);
-    let title = gtk::Label::builder().label(title_of(v)).xalign(0.0).wrap(true).wrap_mode(gtk::pango::WrapMode::WordChar).lines(2).ellipsize(gtk::pango::EllipsizeMode::End).width_chars(1).max_width_chars(1).css_classes(["row-title"]).build();
+    let title = gtk::Label::builder().label(title_of(v)).xalign(0.0).wrap(true).wrap_mode(gtk::pango::WrapMode::WordChar).lines(if large_text() { 4 } else { 2 }).ellipsize(gtk::pango::EllipsizeMode::End).width_chars(1).max_width_chars(1).css_classes(["row-title"]).build();
     root.append(&title);
     if let Some(n) = v.views {
         root.append(&gtk::Label::builder().label(fmt::views(n)).xalign(0.0).ellipsize(gtk::pango::EllipsizeMode::End).width_chars(1).css_classes(["card-subtitle"]).build());
@@ -339,6 +339,11 @@ pub fn open_video(win: &Window, v: &Video, ctx: &Ctx) {
     }
 }
 
+/// Text of more than 1.25 times its size.
+pub fn large_text() -> bool {
+    gtk::Settings::default().is_some_and(|s| s.gtk_xft_dpi() > 98304 * 5 / 4)
+}
+
 /// A channel as a row: its round picture, name, handle and subscribers.
 pub fn channel_row(win: &Window, c: &Channel) -> gtk::Widget {
     let row = gtk::Box::new(gtk::Orientation::Horizontal, 14);
@@ -354,7 +359,15 @@ pub fn channel_row(win: &Window, c: &Channel) -> gtk::Widget {
         text.append(&gtk::Label::builder().label(meta.join(" · ")).xalign(0.0).wrap(true).wrap_mode(gtk::pango::WrapMode::WordChar).lines(3).ellipsize(gtk::pango::EllipsizeMode::End).css_classes(["card-subtitle"]).build());
     }
     row.append(&text);
-    row.append(&subscribe_button(&c.id, &c.name, c.avatar.clone(), true));
+    // (In large text the button beside them left the names a few letters a line.)
+    let sub = subscribe_button(&c.id, &c.name, c.avatar.clone(), true);
+    if large_text() {
+        sub.set_halign(gtk::Align::Start);
+        sub.set_margin_top(6);
+        text.append(&sub);
+    } else {
+        row.append(&sub);
+    }
     let b = gtk::Button::builder().child(&row).css_classes(["card-button"]).build();
     tap_after_inside(&b);
     let (w, id) = (win.clone(), c.id.clone());

@@ -933,8 +933,17 @@ fn fill_details(ui: &Rc<Ui>, p: &Rc<Player>) {
         chb.connect_clicked(move |_| crate::ui::channel::open(&w, &id));
         let line = gtk::Box::new(gtk::Orientation::Horizontal, 8);
         line.append(&chb);
-        line.append(&cards::subscribe_button(&cid, &cname, avatar, true));
-        pad.append(&line);
+        // (In large text the button has a line of its own: beside it the channel's name had a few letters a line.)
+        let sub = cards::subscribe_button(&cid, &cname, avatar, true);
+        if cards::large_text() {
+            sub.set_halign(gtk::Align::Start);
+            sub.set_margin_start(52);
+            pad.append(&line);
+            pad.append(&sub);
+        } else {
+            line.append(&sub);
+            pad.append(&line);
+        }
     }
     // Comments. While the page loads the card is there already, so that what's below doesn't move then.
     let comments_card = |label: &str| {

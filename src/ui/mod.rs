@@ -40,6 +40,7 @@ pub mod through;
 mod title_slot;
 pub mod touchtext;
 pub mod util;
+pub mod hint;
 pub mod widgets;
 pub mod window;
 pub mod you;

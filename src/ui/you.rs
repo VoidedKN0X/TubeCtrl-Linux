@@ -177,7 +177,7 @@ pub fn open(win: &Window) {
     sub.set_margin_start(20);
     sub.set_margin_end(20);
     body.append(&sub);
-    for s in [f("TubeCtrl {a0} · VKNXWorks", &[("a0", &env!("CARGO_PKG_VERSION"))]).to_uppercase(), "AD-FREE · TELEMETRY-FREE · ARM64".to_string()] {
+    for s in [f("TubeCtrl {a0} · VKNXWorks", &[("a0", &env!("CARGO_PKG_VERSION"))]).to_uppercase(), t("AD-FREE · TELEMETRY-FREE · ARM64").to_string()] {
         // Wraps (centred) when large text makes it wider than the screen.
         body.append(&gtk::Label::builder().label(s).css_classes(["ctrl-label"]).wrap(true).wrap_mode(gtk::pango::WrapMode::WordChar).justify(gtk::Justification::Center).margin_top(10).margin_start(20).margin_end(20).build());
     }

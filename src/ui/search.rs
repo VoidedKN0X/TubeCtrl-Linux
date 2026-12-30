@@ -91,6 +91,8 @@ pub fn open(win: &Window, query: Option<&str>) {
     bar.set_margin_top(4);
     bar.set_margin_bottom(8);
     let entry = gtk::SearchEntry::builder().placeholder_text(t("Search YouTube")).hexpand(true).css_classes(["search-field"]).build();
+    crate::ui::hint::fits(&entry);
+    crate::ui::widgets::said_as(&entry, t("Search YouTube"));
     bar.append(&entry);
     let filters = Rc::new(Cell::new(Filters::default()));
     let filter_btn = gtk::Button::builder().icon_name("funnel-symbolic").tooltip_text(t("Search filters")).css_classes(["square-button"]).valign(gtk::Align::Center).build();
