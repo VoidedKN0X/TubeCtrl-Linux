@@ -67,7 +67,7 @@ looked up by the same hash prefix, but the thumbnails' picture server gets the v
   Reduce transparency or the cairo renderer, or if frames ever get slow); You page; search button.
 - Home: continue watching, your recommendations (signed in), new from your subscriptions, "Because
   you watched …" (related videos of the last one you watched) and Explore (YouTube's Music, Gaming,
-  News and Live topic channels, in your region), with topic chips.
+  News, Sports and Live topic channels, in your region), with topic chips.
   Under them the page goes on as you scroll: signed in with YouTube's own Home feed for as long as
   it has more; signed out with more like what you watched, more from your subscriptions and more of
   Explore, and it says where those end. Tapping the tab you're on goes back to the top.

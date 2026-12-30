@@ -16,7 +16,7 @@ Tested on a PC with the phone's system and a made-up YouTube: 41 pages, menus an
 
 ## v1.1.19 (2026-12-30)
 
-a link like `youtube:ID` opens its video now; the system handed such links to TubeCtrl, but it said it didn't know them.
+**Links:** a link like `youtube:ID` opens its video now; the system handed such links to TubeCtrl, but it said it didn't know them.
 
 **The phone's keyring still shut** (for example after a start unlocked by finger): a subscription, a saved video or a playlist added meanwhile is kept and written as soon as the keyring answers, and TubeCtrl says so. A PIN typed meanwhile waits for the answer and says that too, instead of failing after a few seconds; the keyring's password can be typed at leisure.
 
@@ -26,7 +26,7 @@ Tested on a PC with the phone's system and a made-up YouTube: 41 pages, menus an
 
 ## v1.1.18 (2026-12-30)
 
-a damaged thumbnail or channel picture could keep the phone busy for as long as TubeCtrl was open. TubeCtrl now leaves such a picture out. For the same reason it never shows JPEG XL pictures or drawings (SVG).
+**Fixed:** a damaged thumbnail or channel picture could keep the phone busy for as long as TubeCtrl was open. TubeCtrl now leaves such a picture out. For the same reason it never shows JPEG XL pictures or drawings (SVG).
 
 **Fixed:** with the phone on its side, "Wrong PIN" was out of sight when you had scrolled down to the last digits. The page now goes back to its top after a wrong PIN.
 
@@ -36,7 +36,7 @@ Checked on a PC with the phone's system and made-up data: 17 pages in German and
 
 ## v1.1.17 (2026-12-30)
 
-"Forgot PIN?" on the lock screen asks for your phone's password before it erases anything. A wrong password, or closing the question, erases nothing.
+**Changed:** "Forgot PIN?" on the lock screen asks for your phone's password before it erases anything. A wrong password, or closing the question, erases nothing.
 
 **Fixed:** opened without a connection, Home says that it couldn't load and has "Retry". Before, it said "Nothing here yet" when your library was empty.
 
@@ -70,7 +70,7 @@ Checked on a PC with the phone's system, a made-up YouTube and a stand-in for th
 
 ## v1.1.14 (2026-12-29)
 
-Shorts can be liked and disliked. Your own rating shows, the number goes along, another tap takes it back, and when YouTube refuses it the button goes back with YouTube's reason. A tap on the title or on "...more" opens the description, with the channel, the views, the date and the links.
+**New:** Shorts can be liked and disliked. Your own rating shows, the number goes along, another tap takes it back, and when YouTube refuses it the button goes back with YouTube's reason. A tap on the title or on "...more" opens the description, with the channel, the views, the date and the links.
 
 **New:** "Auto-scroll Shorts", off at first: when a Short ends, the next one comes by itself. Switch it with the "Auto" button beside a Short or in Settings; where there is no room for the button it is in the "More" menu. It waits while a description, a menu or the lock is open, while you hold the Short, while it is paused and while another app is in front. Without a connection, and at the end of the list, the Short repeats.
 
@@ -80,7 +80,7 @@ Checked on a PC with the phone's system and a made-up YouTube: likes and dislike
 
 ## v1.1.13 (2026-12-29)
 
-Typing with the phone on its side: when the keyboard leaves only a low strip of the window, the search keeps its field and the cursor in sight; the tab bar and the small player step aside meanwhile. A question you type in keeps the cursor when the keyboard opens.
+**Better:** Typing with the phone on its side: when the keyboard leaves only a low strip of the window, the search keeps its field and the cursor in sight; the tab bar and the small player step aside meanwhile. A question you type in keeps the cursor when the keyboard opens.
 
 With large text, long answers, a channel's line, Subscriptions, Library and empty pages are shown whole. The results of your last search leave the phone's memory when a new search starts.
 
@@ -103,15 +103,15 @@ Checked on a PC with the phone's system and a made-up server: the pages at three
 
 ## v1.1.10 (2026-12-26)
 
-TubeCtrl now says so when something can't be saved, for example because the phone's storage is full, and tries again with the next change to your library. The PIN pages opened from Settings have a back button, and turning on fingerprint unlock asks for your PIN first. A page or video that another program asks for while TubeCtrl is locked waits until you unlock it, and only the last one asked for opens. Tried on the phone with made-up data and a stand-in for YouTube: a setting and a video for Watch later that couldn't be saved, saving the same video afterwards (still there after a restart), the PIN pages, and the update from 1.1.9 with a PIN. The fingerprint part was tried with a stand-in reader, not with a real finger.
+**Fixed:** TubeCtrl now says so when something can't be saved, for example because the phone's storage is full, and tries again with the next change to your library. The PIN pages opened from Settings have a back button, and turning on fingerprint unlock asks for your PIN first. A page or video that another program asks for while TubeCtrl is locked waits until you unlock it, and only the last one asked for opens. Tried on the phone with made-up data and a stand-in for YouTube: a setting and a video for Watch later that couldn't be saved, saving the same video afterwards (still there after a restart), the PIN pages, and the update from 1.1.9 with a PIN. The fingerprint part was tried with a stand-in reader, not with a real finger.
 
 ## v1.1.9 (2026-12-26)
 
-After dragging the bar, a video goes to where you let go. It used to go on from an earlier place along the drag, while the time shown was the one you had chosen: seen on a phone with 1.1.8, for example 0:52 instead of 1:04, and right in this version, forward and back. With a proxy set on the phone (http_proxy), videos didn't play ("Playback got stuck"): the app hands the video to its player through an address on the phone itself, and that went to the proxy too. Seen on a phone with 1.1.8; they play now. Tried with stand-in videos on the phone, not with YouTube itself.
+**Fixed:** After dragging the bar, a video goes to where you let go. It used to go on from an earlier place along the drag, while the time shown was the one you had chosen: seen on a phone with 1.1.8, for example 0:52 instead of 1:04, and right in this version, forward and back. With a proxy set on the phone (http_proxy), videos didn't play ("Playback got stuck"): the app hands the video to its player through an address on the phone itself, and that went to the proxy too. Seen on a phone with 1.1.8; they play now. Tried with stand-in videos on the phone, not with YouTube itself.
 
 ## v1.1.8 (2026-12-25)
 
-when the phone's keyring didn't answer, exporting your library could save a file without it, and restoring could report success although nothing was kept. Now neither happens in that state, and the app says why. A library you start while the keyring is silent is encrypted by itself once it answers; before, it could stay unencrypted. A damaged settings, library or lock file is kept under another name and you are told once; the app lock stays on. The keys of the PIN page no longer move when a message appears.
+**Fixed:** when the phone's keyring didn't answer, exporting your library could save a file without it, and restoring could report success although nothing was kept. Now neither happens in that state, and the app says why. A library you start while the keyring is silent is encrypted by itself once it answers; before, it could stay unencrypted. A damaged settings, library or lock file is kept under another name and you are told once; the app lock stays on. The keys of the PIN page no longer move when a message appears.
 
 **New:** haptic feedback in the same places as the Android version. It follows the phone's own feedback setting.
 
@@ -131,7 +131,7 @@ When the phone's keyring doesn't answer at the start, TubeCtrl no longer treats 
 
 ## v1.1.4 (2026-12-23)
 
-Shorts start with new ones when you open TubeCtrl again or come back after half an hour, and the ones you saw do not come first again. Before, closing the window could leave the old list in place. Swipe down on the first Short for new ones, or tap the open Shorts tab. Home, Subscriptions, channel tabs, search results and playlists refresh when you pull them down; the old list stays until the new one is there. Your library (watch history, subscriptions and playlists) is now encrypted with a key from the keyring; what you had is taken over at the first start. An older version cannot read it after that.
+**New:** Shorts start with new ones when you open TubeCtrl again or come back after half an hour, and the ones you saw do not come first again. Before, closing the window could leave the old list in place. Swipe down on the first Short for new ones, or tap the open Shorts tab. Home, Subscriptions, channel tabs, search results and playlists refresh when you pull them down; the old list stays until the new one is there. Your library (watch history, subscriptions and playlists) is now encrypted with a key from the keyring; what you had is taken over at the first start. An older version cannot read it after that.
 
 ## v1.1.3 (2026-12-23)
 
