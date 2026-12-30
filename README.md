@@ -222,9 +222,10 @@ app's device code, or an embedded browser view that Google often refuses); Googl
 allows at any time; YouTube's terms don't allow third-party clients, so signing in is at your own
 risk. The cookie import was tested with synthetic Firefox-family (cookies only in the write-ahead
 log, as while the browser runs) and Chromium-family profiles (v10/v11 values, yt-dlp's test
-vectors) and the signed-in calls, account-based fetching and history sync against a local stand-in
-for YouTube (with YouTube's real player code); no real account
-was used, so the first real sign-in is for you to check. In rare cases YouTube restricts an account
+vectors). Signing in, liking, account-based fetching and history sync were built and tested with
+made-up answers, against a local stand-in for YouTube (with YouTube's real player code). That a
+liked Short reaches YouTube has been seen with TubeCtrl for Android, on a phone with a real account;
+the rest is for you to check with yours. In rare cases YouTube restricts an account
 used by an unofficial app; "Fetch videos with my account" makes that more likely than signing in alone. YouTube can break the anonymous streams too; see "When YouTube changes something".
 
 Building from source and testing: see [DEVELOPMENT.md](DEVELOPMENT.md).
