@@ -24,7 +24,7 @@ fn comment_widget(win: &Window, c: &Comment, replies: bool) -> gtk::Widget {
     if c.pinned {
         head.append(&gtk::Image::builder().icon_name("view-pin-symbolic").pixel_size(12).css_classes(["dim-label"]).build());
     }
-    let author = gtk::Label::builder().label(&c.author).xalign(0.0).ellipsize(gtk::pango::EllipsizeMode::End).css_classes(["comment-author"]).build();
+    let author = gtk::Label::builder().label(&c.author).xalign(0.0).wrap(true).wrap_mode(gtk::pango::WrapMode::WordChar).lines(3).ellipsize(gtk::pango::EllipsizeMode::End).css_classes(["comment-author"]).build();
     if c.by_creator {
         author.add_css_class("creator");
     }

@@ -923,9 +923,9 @@ fn fill_details(ui: &Rc<Ui>, p: &Rc<Player>) {
         let txt = gtk::Box::new(gtk::Orientation::Vertical, 0);
         txt.set_hexpand(true);
         txt.set_valign(gtk::Align::Center);
-        txt.append(&gtk::Label::builder().label(&cname).xalign(0.0).ellipsize(gtk::pango::EllipsizeMode::End).css_classes(["row-title"]).build());
+        txt.append(&gtk::Label::builder().label(&cname).xalign(0.0).wrap(true).wrap_mode(gtk::pango::WrapMode::WordChar).lines(3).ellipsize(gtk::pango::EllipsizeMode::End).css_classes(["row-title"]).build());
         if let Some(s) = watch.as_ref().map(|w| w.subscribers.clone()).filter(|s| !s.is_empty()) {
-            txt.append(&gtk::Label::builder().label(s).xalign(0.0).ellipsize(gtk::pango::EllipsizeMode::End).css_classes(["card-subtitle"]).build());
+            txt.append(&gtk::Label::builder().label(s).xalign(0.0).wrap(true).wrap_mode(gtk::pango::WrapMode::WordChar).lines(3).ellipsize(gtk::pango::EllipsizeMode::End).css_classes(["card-subtitle"]).build());
         }
         row.append(&txt);
         let chb = gtk::Button::builder().child(&row).css_classes(["card-button"]).hexpand(true).build();
@@ -987,7 +987,9 @@ fn fill_details(ui: &Rc<Ui>, p: &Rc<Player>) {
             head.set_margin_top(18);
             head.set_margin_bottom(8);
             head.append(&gtk::Label::builder().label(t("Up next")).xalign(0.0).hexpand(true).css_classes(["section-title"]).build());
-            head.append(&gtk::Label::builder().label(t("Autoplay")).ellipsize(gtk::pango::EllipsizeMode::End).css_classes(["dim-label"]).build());
+            // (Large text: the switch and its name on a line of their own.)
+            let auto = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+            auto.append(&gtk::Label::builder().label(t("Autoplay")).xalign(0.0).hexpand(true).css_classes(["dim-label"]).build());
             let sw = gtk::Switch::builder().active(p.autoplay.get()).valign(gtk::Align::Center).build();
             let pw = Rc::downgrade(p);
             sw.connect_active_notify(move |s| {
@@ -996,7 +998,9 @@ fn fill_details(ui: &Rc<Ui>, p: &Rc<Player>) {
                     widgets::haptic(crate::haptic::TOUCH);
                 }
             });
-            head.append(&sw);
+            auto.append(&sw);
+            head.append(&auto);
+            crate::ui::fit::row(&head);
             body.append(&head);
             let rel: Vec<_> = w.related.iter().filter(|r| cards::keep(&crate::yt::models::Item::Video((*r).clone()))).cloned().collect();
             let l = cards::video_list(&win, &rel, false, |_| Ctx::Plain);
@@ -1217,7 +1221,7 @@ fn sheet(win: &Window, title: &str, content: &gtk::Box) -> adw::Dialog {
     content.set_margin_bottom(18);
     let sc = gtk::ScrolledWindow::builder().hscrollbar_policy(gtk::PolicyType::Never).propagate_natural_height(true).max_content_height(620).child(content).build();
     let tv = adw::ToolbarView::new();
-    tv.add_top_bar(&adw::HeaderBar::new());
+    tv.add_top_bar(&widgets::sheet_bar(title));
     tv.set_content(Some(&sc));
     d.set_child(Some(&tv));
     d.present(Some(win.widget()));

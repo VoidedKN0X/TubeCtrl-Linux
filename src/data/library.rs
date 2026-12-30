@@ -440,6 +440,14 @@ pub fn is_subscribed(id: &str) -> bool {
     with(|l| l.subscriptions.iter().any(|s| s.id == id))
 }
 
+/// Said when something was added before the keyring gave the key: until then it is only in memory.
+fn not_kept_yet() {
+    #[cfg(not(test))]
+    if let Some(w) = crate::ui::window::Window::current().filter(|_| LOCKED.get()) {
+        w.toast(crate::i18n::t("Saved as soon as this phone's keyring answers. Leave TubeCtrl open until then."));
+    }
+}
+
 pub fn subscribe(id: &str, name: &str, avatar: Option<String>) {
     if id.is_empty() {
         return;
@@ -449,6 +457,7 @@ pub fn subscribe(id: &str, name: &str, avatar: Option<String>) {
             l.subscriptions.push(Subscription { id: id.into(), name: name.into(), avatar, added_at: now(), notify: false });
         }
     });
+    not_kept_yet();
 }
 
 pub fn unsubscribe(id: &str) {
@@ -540,6 +549,7 @@ pub fn toggle_watch_later(v: &Video) -> bool {
             added = true;
         }
     });
+    not_kept_yet();
     added
 }
 
@@ -547,6 +557,7 @@ pub fn new_playlist(name: &str) -> String {
     let id = format!("local-{}-{}", now(), rand::random::<u32>());
     let i = id.clone();
     update(|l| l.playlists.push(LocalPlaylist { id: i, name: name.trim().into(), videos: vec![], created_at: now() }));
+    not_kept_yet();
     id
 }
 
@@ -558,6 +569,7 @@ pub fn add_to_playlist(pid: &str, v: &Video) {
             }
         }
     });
+    not_kept_yet();
 }
 
 pub fn remove_from_playlist(pid: &str, vid: &str) {
@@ -604,6 +616,7 @@ pub fn toggle_saved_playlist(p: &Playlist) {
             l.saved_playlists.insert(0, p.clone());
         }
     });
+    not_kept_yet();
 }
 
 /// A SponsorBlock segment of `ms` was skipped; every 100th is celebrated.

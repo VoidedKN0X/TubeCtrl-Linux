@@ -76,7 +76,7 @@ fn filter_sheet(win: &Window, current: Filters, on: impl Fn(Filters) + 'static) 
     }
     let sc = gtk::ScrolledWindow::builder().hscrollbar_policy(gtk::PolicyType::Never).propagate_natural_height(true).max_content_height(640).child(&body).build();
     let tv = adw::ToolbarView::new();
-    tv.add_top_bar(&adw::HeaderBar::new());
+    tv.add_top_bar(&widgets::sheet_bar(t("Search filters")));
     tv.set_content(Some(&sc));
     d.set_child(Some(&tv));
     d.present(Some(win.widget()));

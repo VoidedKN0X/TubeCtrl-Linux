@@ -46,8 +46,8 @@ pub fn parse(input: &str) -> Option<Target> {
     if valid_id(s) {
         return Some(Target::Video(s.to_string(), None));
     }
-    // vnd.youtube:ID, vnd.youtube://ID, vnd.youtube://www.youtube.com/watch?v=…
-    let s = if let Some(rest) = s.strip_prefix("vnd.youtube:") {
+    // vnd.youtube:ID, vnd.youtube://ID, vnd.youtube://www.youtube.com/watch?v=…, and the same with youtube:
+    let s = if let Some(rest) = s.strip_prefix("vnd.youtube:").or_else(|| s.strip_prefix("youtube:")) {
         let rest = rest.trim_start_matches('/');
         if valid_id(rest.split(['?', '&']).next().unwrap_or("")) {
             return Some(Target::Video(rest[..11].to_string(), None));
@@ -101,6 +101,9 @@ mod tests {
         assert_eq!(parse("https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=1m30s"), Some(Target::Video("dQw4w9WgXcQ".into(), Some(90))));
         assert_eq!(parse("https://m.youtube.com/shorts/CzMkJSoHn1U"), Some(Target::Short("CzMkJSoHn1U".into())));
         assert_eq!(parse("vnd.youtube:dQw4w9WgXcQ"), Some(Target::Video("dQw4w9WgXcQ".into(), None)));
+        assert_eq!(parse("youtube:dQw4w9WgXcQ"), Some(Target::Video("dQw4w9WgXcQ".into(), None)));
+        // (GIO makes this of the line above.)
+        assert_eq!(parse("youtube:///dQw4w9WgXcQ"), Some(Target::Video("dQw4w9WgXcQ".into(), None)));
         assert_eq!(parse("https://www.youtube.com/@LinusTechTips"), Some(Target::Channel("@LinusTechTips".into())));
         assert_eq!(parse("https://www.youtube.com/playlist?list=PL123"), Some(Target::Playlist("PL123".into())));
         assert_eq!(parse("youtube.com/channel/UCXuqSBlHAE6Xw-yeJA0Tunw"), Some(Target::Channel("UCXuqSBlHAE6Xw-yeJA0Tunw".into())));

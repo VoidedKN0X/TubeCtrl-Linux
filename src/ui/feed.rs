@@ -189,7 +189,7 @@ fn renew(d: &mut HomeData, r: &Rotation) {
 type Again = Rc<RefCell<Option<Rc<widgets::Loader<HomeData>>>>>;
 
 fn section(title: &str) -> gtk::Label {
-    gtk::Label::builder().label(title).xalign(0.0).css_classes(["section-title"]).margin_start(20).margin_end(20).margin_top(18).margin_bottom(10).ellipsize(gtk::pango::EllipsizeMode::End).build()
+    gtk::Label::builder().label(title).xalign(0.0).css_classes(["section-title"]).margin_start(20).margin_end(20).margin_top(18).margin_bottom(10).wrap(true).wrap_mode(gtk::pango::WrapMode::WordChar).lines(3).ellipsize(gtk::pango::EllipsizeMode::End).build()
 }
 
 /// A sideways row of small cards (Continue watching).
