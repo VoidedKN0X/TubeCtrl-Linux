@@ -4,6 +4,20 @@ What changed in each release of TubeCtrl for Linux, newest first. Every release 
 
 This file follows the release list in the app's AppStream metadata (`data/com.vknxworks.TubeCtrl.metainfo.xml`), which is what GNOME Software shows.
 
+## v1.1.17 (2026-12-30)
+
+"Forgot PIN?" on the lock screen asks for your phone's password before it erases anything. A wrong password, or closing the question, erases nothing.
+
+**Fixed:** opened without a connection, Home says that it couldn't load and has "Retry". Before, it said "Nothing here yet" when your library was empty.
+
+**Fixed:** a playlist with a long name shows the name beside the menu button. Before, it lay under the button and ran off the screen.
+
+**Fixed:** with a keyboard, Enter on the PIN page always gives the PIN. With large text, titles and headings go over two lines.
+
+**Texts:** Settings says that DeArrow's picture server gets the video's ID when you switch on DeArrow thumbnails.
+
+Checked on a PC with the phone's system and a made-up stand-in for YouTube: Home without a connection with an empty library, with subscriptions and with a made-up account, "Retry" when the connection is back, and pulling down without a connection; playlists with long names at normal and large text; all pages at large text in German and French; "Forgot PIN?" with a wrong and a closed question, with a fingerprint during the question, and with two taps at once (nothing was erased each time), and confirmed (the library was gone); 400 starts one after another, half of them with the app lock on and half on one processor core. On a Fairphone 6: updated over 1.1.16 with an app PIN, "Forgot PIN?" refused and confirmed with a stand-in for the phone's question, Home without a connection, and a playlist with a long name. Not tried: YouTube itself, the phone's own password question with a real password, and a real finger on the screen.
+
 ## v1.1.16 (2026-12-29)
 
 Swiping to the right over a video looks for a later moment, also with a quick swipe. Before, a quick swipe closed the video. Swiping from the edge of the screen still goes back.

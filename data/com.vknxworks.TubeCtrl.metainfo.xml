@@ -68,6 +68,15 @@
     <content_attribute id="language-profanity">moderate</content_attribute>
   </content_rating>
   <releases>
+    <release version="1.1.17" date="2026-12-30">
+      <description>
+        <p>"Forgot PIN?" on the lock screen asks for your phone's password before it erases anything. A wrong password, or closing the question, erases nothing.</p>
+        <p>Opened without a connection, Home says that it couldn't load and has "Retry". Before, it said "Nothing here yet" when your library was empty.</p>
+        <p>A playlist with a long name shows the name beside the menu button. Before, it lay under the button and ran off the screen.</p>
+        <p>With a keyboard, Enter on the PIN page always gives the PIN. With large text, titles and headings go over two lines.</p>
+      </description>
+      <url type="details">https://github.com/VoidedKN0X/TubeCtrl-Linux/releases/tag/v1.1.17</url>
+    </release>
     <release version="1.1.16" date="2026-12-29">
       <description>
         <p>Swiping to the right over a video looks for a later moment, also with a quick swipe. Before, a quick swipe closed the video. Swiping from the edge of the screen still goes back.</p>
