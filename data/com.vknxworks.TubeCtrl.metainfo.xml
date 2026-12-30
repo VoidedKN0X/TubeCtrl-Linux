@@ -68,6 +68,9 @@
     <content_attribute id="language-profanity">moderate</content_attribute>
   </content_rating>
   <releases>
+    <release version="1.1.19" date="2026-12-30">
+      <url type="details">https://github.com/VoidedKN0X/TubeCtrl-Linux/releases/tag/v1.1.19</url>
+    </release>
     <release version="1.1.18" date="2026-12-30">
       <description>
         <p>A damaged thumbnail or channel picture could keep the phone busy for as long as TubeCtrl was open. TubeCtrl now leaves such a picture out. For the same reason it never shows JPEG XL pictures or drawings (SVG).</p>

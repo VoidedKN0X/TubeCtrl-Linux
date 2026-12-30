@@ -4,6 +4,16 @@ What changed in each release of TubeCtrl for Linux, newest first. Every release 
 
 This file follows the release list in the app's AppStream metadata (`data/com.vknxworks.TubeCtrl.metainfo.xml`), which is what GNOME Software shows.
 
+## v1.1.19 (2026-12-30)
+
+a link like `youtube:ID` opens its video now; the system handed such links to TubeCtrl, but it said it didn't know them.
+
+**The phone's keyring still shut** (for example after a start unlocked by finger): a subscription, a saved video or a playlist added meanwhile is kept and written as soon as the keyring answers, and TubeCtrl says so. A PIN typed meanwhile waits for the answer and says that too, instead of failing after a few seconds; the keyring's password can be typed at leisure.
+
+**Very large text:** titles of pages and of the sheets from the bottom, section names and the autoplay switch wrap instead of being cut off, and the name of the page in the tab bar fits.
+
+Tested on a PC with the phone's system and a made-up YouTube: 41 pages, menus and small windows, light and dark, in normal and in very large text, in English, German and French, upright and on its side; the keyring shut, refused, and opened later, with and without a PIN: a channel and a playlist added meanwhile were there after the next start; the PIN page with a keyboard and by touch, "Forgot PIN?" refused and agreed to; 400 starts, half of them locked. On a Fairphone 6, without YouTube: the update from 1.1.18 with a PIN and a filled library, a wrong and the right PIN, "Forgot PIN?" refused, five starts while locked. Not tried: the real YouTube, a real sign-in, the phone's own password prompt and fingerprint reader.
+
 ## v1.1.18 (2026-12-30)
 
 a damaged thumbnail or channel picture could keep the phone busy for as long as TubeCtrl was open. TubeCtrl now leaves such a picture out. For the same reason it never shows JPEG XL pictures or drawings (SVG).
