@@ -15,7 +15,7 @@ webview = ["dep:webkit6"]
 
 [dependencies]
 gtk = { package = "gtk4", version = "0.11", features = ["v4_20"] }
-gio = { version = "0.22", features = ["v2_70"] }
+gio = { version = "0.22", features = ["v2_74"] }
 adw = { package = "libadwaita", version = "0.9", features = ["v1_8"] }
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "sync", "time", "net", "io-util", "fs"] }
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "json", "stream", "gzip", "cookies"] }

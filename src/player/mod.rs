@@ -92,6 +92,8 @@ pub struct Player {
     pub audio_track: RefCell<Option<String>>,
     pub speed: Cell<f64>,
     pub caption_lang: RefCell<Option<(String, Option<String>)>>,
+    /// Turned off by hand for this video: they stay off when it's loaded again (another quality, software decoding).
+    captions_off: Cell<bool>,
     captions: RefCell<Option<captions::Track>>,
     pub caption_text: RefCell<String>,
     /// Monotonic ms when the sleep timer stops playback; or at the end of this video.
@@ -119,6 +121,8 @@ pub struct Player {
     recoveries: Cell<u32>,
     kicked_at: Cell<i64>,
     software_only: Cell<bool>,
+    /// The hardware decoder gave an error in this video: software for the rest of it. The next one starts in hardware.
+    software_now: Cell<bool>,
     shown_full_label: Cell<bool>,
     /// Signed in: this video was reported watched to your account.
     marked: Cell<bool>,
@@ -195,6 +199,7 @@ fn ensure(win: &Window) -> Option<Rc<Player>> {
         audio_track: RefCell::new(None),
         speed: Cell::new(prefs::load().default_speed),
         caption_lang: RefCell::new(None),
+        captions_off: Cell::new(false),
         captions: RefCell::new(None),
         caption_text: RefCell::new(String::new()),
         sleep_at: Cell::new(None),
@@ -215,6 +220,7 @@ fn ensure(win: &Window) -> Option<Rc<Player>> {
         recoveries: Cell::new(0),
         kicked_at: Cell::new(0),
         software_only: Cell::new(!hw),
+        software_now: Cell::new(false),
         shown_full_label: Cell::new(false),
         marked: Cell::new(false),
         cpn: RefCell::new(crate::yt::me::new_cpn()),
@@ -256,6 +262,22 @@ fn test_hooks(p: &Rc<Player>) {
             }
         });
     }
+    // TUBECTRL_TEST_HWFAIL="8,20": the hardware decoder gives an error after 8 s and after 20 s ("8:close": and the
+    // player is closed at that moment; "8:other": and another video opened).
+    for (secs, then) in crate::hook!("TUBECTRL_TEST_HWFAIL").unwrap_or_default().split(',').map(|s| s.split_once(':').unwrap_or((s, ""))).filter_map(|(s, then)| Some((s.parse::<u64>().ok()?, then.to_string()))) {
+        let w = Rc::downgrade(p);
+        gtk::glib::timeout_add_local_once(std::time::Duration::from_secs(secs), move || {
+            if let Some(p) = w.upgrade() {
+                tracing::info!("test: decoder error, hardware {}", p.engine().may_use_hw());
+                p.engine().test_hw_error();
+                match then.as_str() {
+                    "close" => stop(),
+                    "other" => p.load(&Video { id: "jNQXAC9IVRw".into(), ..Default::default() }, None),
+                    _ => {}
+                }
+            }
+        });
+    }
     // TUBECTRL_TEST_QUALITY="8:360,16:auto" chooses a quality as the menu does.
     for (secs, h) in crate::hook!("TUBECTRL_TEST_QUALITY").unwrap_or_default().split(',').filter_map(|s| s.split_once(':')).filter_map(|(a, b)| Some((a.parse::<u64>().ok()?, b.parse::<u32>().ok()))) {
         let w = Rc::downgrade(p);
@@ -273,6 +295,9 @@ fn test_hooks(p: &Rc<Player>) {
             Some(p) if !p.closed.get() => {
                 let st = p.state();
                 diag::log("state", &format!("pos={}s playing={} {}", st.position_ms / 1000, st.play_when_ready, p.engine().diag_stats()));
+                let id = p.current_video().map(|v| v.id).unwrap_or_default();
+                let (hw, subtitle, error) = (p.engine().may_use_hw(), p.caption_lang.borrow().is_some(), p.error.borrow().clone());
+                tracing::info!("test: {id} pos={} playing={} hw={hw} speed={} volume={} subtitle={subtitle} track={:?} error={error:?}", st.position_ms, st.play_when_ready, st.speed, p.engine().volume(), p.audio_track.borrow());
                 gtk::glib::ControlFlow::Continue
             }
             _ => gtk::glib::ControlFlow::Break,
@@ -428,6 +453,16 @@ impl Player {
             if self.asking.get() {
                 return;
             }
+            if self.engine().hw_failed() {
+                // The error of a video that is being left.
+                if self.loading.get() || self.streams.borrow().is_none() {
+                    return;
+                }
+                if !self.software_now.replace(true) {
+                    self.go_on_in_software();
+                    return;
+                }
+            }
             // Addresses expire after some hours, and YouTube may refuse one: ask again, twice at most.
             if self.reresolved.get() < MAX_ASKS && self.error.borrow().is_none() {
                 tracing::warn!("player: playback error ({e}), asking YouTube again");
@@ -468,11 +503,40 @@ impl Player {
         gtk::glib::idle_add_local_once(move || me.load(&v, Some(pos)));
     }
 
+    /// The hardware decoder gave an error (seen on the phone at a jump in an H.264 Baseline video of 640 x 360; asking
+    /// YouTube again changed nothing, the picture stayed black): the same streams go on from there with software decoding.
+    fn go_on_in_software(self: &Rc<Self>) {
+        self.asking.set(true);
+        let (me, generation) = (self.clone(), self.load_gen.get());
+        gtk::glib::idle_add_local_once(move || {
+            // Another video was opened, or the player was closed, in between.
+            if me.load_gen.get() != generation || me.closed.get() {
+                return;
+            }
+            // (Now, not when the error came: a jump or a tap on pause in between counts.)
+            let st = me.state();
+            diag::log("error", &format!("action=software pos={}s", st.position_ms / 1000));
+            me.replace_engine();
+            me.asking.set(false);
+            if let Some(s) = me.current_streams() {
+                me.start(s, st.position_ms, generation);
+                if !st.play_when_ready {
+                    me.engine().pause();
+                }
+            }
+        });
+    }
+
+    /// Whether what plays now may be decoded in hardware.
+    fn wants_hw(&self) -> bool {
+        !self.software_only.get() && !self.software_now.get()
+    }
+
     /// Leaves the current engine behind (its thread may never come back from a stuck decoder) and
     /// starts over with a new one.
     fn replace_engine(self: &Rc<Self>) {
         let old = self.engine();
-        let new = match Engine::new(!self.software_only.get()) {
+        let new = match Engine::new(self.wants_hw()) {
             Ok(e) => e,
             Err(e) => {
                 tracing::warn!("player: no new engine: {e}");
@@ -512,6 +576,8 @@ impl Player {
             self.shown_full_label.set(false);
             self.recoveries.set(0);
             self.reresolved.set(0);
+            self.software_now.set(false);
+            self.captions_off.set(false);
             // The next Short: the one swiped away stops now, not when the next one's streams are known.
             if self.mode.get() == Mode::Short {
                 self.engine().halt();
@@ -628,13 +694,13 @@ impl Player {
         self.refusals.set(relay::refusals());
         let (start_ms, speed) = if live { (0, 1.0) } else { (start_ms, self.speed.get()) };
         let video = live || self.choice.borrow().as_ref().is_some_and(|c| c.video.is_some());
-        if self.engine().spent() {
+        if self.engine().spent() || self.engine().may_use_hw() != self.wants_hw() {
             self.replace_engine();
         }
         self.engine().load(LoadRequest { url: uri, start_ms, paused: false, speed, video });
         self.loading.set(false);
         // Captions as set (or as chosen for the previous video).
-        if self.caption_lang.borrow().is_none() {
+        if self.caption_lang.borrow().is_none() && !self.captions_off.get() {
             if let Some(choice) = pick_caption(&caption_tracks) {
                 self.caption_lang.replace(Some(choice));
             }
@@ -733,6 +799,7 @@ impl Player {
 
     /// Captions in `lang` (translated into `translate`), or off with None.
     pub fn set_captions(self: &Rc<Self>, choice: Option<(String, Option<String>)>) {
+        self.captions_off.set(choice.is_none());
         self.caption_lang.replace(choice);
         self.load_captions(self.load_gen.get());
         self.changed();

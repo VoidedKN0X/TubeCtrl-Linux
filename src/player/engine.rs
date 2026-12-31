@@ -118,6 +118,10 @@ pub struct Engine {
     /// A start was given up before any decoder was there. GStreamer 1.28's playbin3 aborts the
     /// program when such a pipeline starts again ("Padname src_0 is not unique"): it needs replacing.
     spent: Cell<bool>,
+    /// The hardware video decoders may be used.
+    hw: bool,
+    /// The hardware video decoder gave an error in what was loaded last.
+    hw_failed: Cell<bool>,
     /// The paintable shows a picture of the newest load. Before that it still holds the previous
     /// video's, and then plain black.
     has_picture: Cell<bool>,
@@ -183,6 +187,10 @@ fn seek(pb: &gst::Element, speed: f64, ms: i64) -> bool {
 
 fn mono_ms() -> i64 {
     glib::monotonic_time() / 1000
+}
+
+fn is_hw_decoder(factory: &str, klass: &str) -> bool {
+    factory.starts_with("v4l2") && klass.contains("Decoder") && klass.contains("Video")
 }
 
 /// Lets playbin pick the V4L2 hardware video decoders, or keeps it away from them (their rank,
@@ -338,6 +346,8 @@ impl Engine {
             loaded_at: Cell::new(0),
             started: Cell::new(false),
             spent: Cell::new(false),
+            hw,
+            hw_failed: Cell::new(false),
             has_picture: Cell::new(false),
             stream_unmuted: Cell::new(false),
             gate: Arc::new(Gate::default()),
@@ -490,6 +500,22 @@ impl Engine {
         out
     }
 
+    pub fn may_use_hw(&self) -> bool {
+        self.hw
+    }
+
+    /// The hardware video decoder gave an error (nothing else: not the network, an address or the sound).
+    pub fn hw_failed(&self) -> bool {
+        self.hw_failed.get()
+    }
+
+    /// For checking on a device without that decoder: as when it gives an error now.
+    pub fn test_hw_error(&self) {
+        self.hw_failed.set(true);
+        self.state.borrow_mut().error = Some("test".into());
+        self.changed();
+    }
+
     /// A V4L2 hardware decoder is plugged in.
     pub fn uses_hw_decoder(&self) -> bool {
         self.elements.lock().map(|l| l.iter().any(|n| n.starts_with("v4l2"))).unwrap_or(false)
@@ -559,6 +585,7 @@ impl Engine {
         self.load_gen.set(generation);
         self.loaded_at.set(mono_ms());
         self.stream_unmuted.set(false);
+        self.hw_failed.set(false);
         self.started.set(false);
         self.has_picture.set(false);
         self.seeking_to.set(None);
@@ -692,6 +719,9 @@ impl Engine {
             MessageView::Error(err) => {
                 let text = format!("{}", err.error());
                 tracing::warn!("playback error: {text} ({:?})", err.debug());
+                if err.src().and_then(|e| e.downcast_ref::<gst::Element>()?.factory()).is_some_and(|f| is_hw_decoder(&f.name(), &f.klass())) {
+                    self.hw_failed.set(true);
+                }
                 // GStreamer's own words ("Internal data stream error.") say nothing to who watches: either
                 // the phone can't decode it, or the stream broke off.
                 use gst::StreamError as S;
@@ -974,5 +1004,26 @@ impl Engine {
         self._bus.replace(None);
         self.on_change.replace(None);
         self.jobs.replace(None);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::is_hw_decoder;
+
+    #[test]
+    fn only_the_hardware_video_decoder_leads_to_software() {
+        for (name, klass, is) in [
+            ("v4l2h264dec", "Codec/Decoder/Video/Hardware", true),
+            ("v4l2vp9dec", "Codec/Decoder/Video/Hardware", true),
+            ("v4l2src", "Source/Video", false),
+            ("avdec_h264", "Codec/Decoder/Video", false),
+            ("avdec_aac", "Codec/Decoder/Audio", false),
+            ("souphttpsrc", "Source/Network", false),
+            ("pulsesink", "Sink/Audio", false),
+            ("qtdemux", "Codec/Demuxer", false),
+        ] {
+            assert_eq!(is_hw_decoder(name, klass), is, "{name}");
+        }
     }
 }
