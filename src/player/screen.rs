@@ -855,8 +855,13 @@ fn fill_details(ui: &Rc<Ui>, p: &Rc<Player>) {
         likes: votes.as_ref().map(|r| r.likes).or_else(|| rating::exact(&words)),
         dislikes: votes.as_ref().filter(|_| ryd).map(|r| r.dislikes),
         no_likes: if words.is_empty() { t("Like").to_string() } else { words },
-        no_dislikes: if ryd { "…".into() } else { String::new() },
+        no_dislikes: String::new(),
     };
+    if ryd {
+        // Room for a number ("100K", "100 Tsd.") from the start: nothing moves when it comes, and nothing stands there when none does.
+        dislikes.set_width_chars(fmt::compact(100_000).chars().filter(|c| c.is_alphanumeric()).count() as i32);
+        dislikes.set_xalign(0.0);
+    }
     rating::wire(&win, &v.id, rating::Buttons { like, likes, dislike, dislikes }, counts);
     actions.append(&like_pill);
     let share = action_chip("send-to-symbolic", t("Share"));
