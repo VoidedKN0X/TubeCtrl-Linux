@@ -4,6 +4,14 @@ What changed in each release of TubeCtrl for Linux, newest first. Every release 
 
 This file follows the release list in the app's AppStream metadata (`data/com.vknxworks.TubeCtrl.metainfo.xml`), which is what GNOME Software shows.
 
+## v1.1.22 (2026-12-31)
+
+**Fixed:** **The small player over a page** is solid now. It let a little of what lies under it show through.
+
+**The dislike button** showed "…" for as long as Return YouTube Dislike gave no answer, and for good when it had none. Now nothing stands there until there is a number, and the place for it is kept free, so nothing moves when it comes.
+
+Tested on a PC with the phone's system and made-up data: the small player, light and dark, in normal and double text size; the dislike button without an answer, with a video the service doesn't know and with a number after six seconds; the pages in a window 360 px wide in larger text, in German and French; the player left alone for 30 seconds while playing. On a Fairphone 6: the small player with a video, the update from 1.1.21 with a PIN, a wrong and the right PIN. Not tried: Return YouTube Dislike's own server.
+
 ## v1.1.21 (2026-12-30)
 
 **"Forgot PIN?"** now asks this phone's keyring first. When the keyring was shut and its question was closed or not answered, the library, the sign-in to YouTube and the cached pictures were deleted, and only then it turned out that the lock couldn't go. Now nothing is deleted until the keyring is open. (Found in tests on a PC with the phone's system.)
