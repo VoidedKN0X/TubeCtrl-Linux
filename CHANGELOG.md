@@ -4,6 +4,16 @@ What changed in each release of TubeCtrl for Linux, newest first. Every release 
 
 This file follows the release list in the app's AppStream metadata (`data/com.vknxworks.TubeCtrl.metainfo.xml`), which is what GNOME Software shows.
 
+## v1.1.23 (2026-12-31)
+
+**Fixed: videos that stayed black after a jump.** On the Fairphone 6, the video chip can fail with some videos after a jump. TubeCtrl then asked YouTube for the video again, got the same one, and the picture stayed black. Now the same video goes on in the processor from the place you jumped to, with your speed, sound track and subtitles, playing or paused as it was. The next video starts in the video chip again.
+
+**Screen readers no longer end the app.** When a text with a link in it, such as a description, was changed or closed while a screen reader was on, TubeCtrl could end by itself a moment later. Nothing changes when no screen reader is used.
+
+**Fixed: a rare crash.** TubeCtrl could, rarely, close by itself while a window to save a file closed.
+
+The switch to the processor was seen on a Fairphone 6 with an earlier build of this change and a real error of the video chip: about 3 seconds black, then the picture was back, also after the next two jumps. With this version it was seen on a PC with the phone's system and an error made for the test: with another speed and sound track, with subtitles, paused, during a jump, while closing, with another video opened, and in Shorts with auto-scroll. Also on the PC: a description opened and closed eight times while a test program read it the way a screen reader does, a settings file saved, cancelled and replaced, and every page in German and French on a screen of 360 points. On a Fairphone 6 with this version: the update from 1.1.22 with a PIN, a wrong and the right PIN, three fresh starts, and two made-up videos with three jumps each, which stayed in the video chip. Not tried: videos from the real YouTube, a real screen reader on the phone, and a reader whose very first question to the app is what's under the finger, on a link; that may still go wrong.
+
 ## v1.1.22 (2026-12-31)
 
 **Fixed:** **The small player over a page** is solid now. It let a little of what lies under it show through.
