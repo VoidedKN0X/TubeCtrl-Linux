@@ -68,6 +68,12 @@
     <content_attribute id="language-profanity">moderate</content_attribute>
   </content_rating>
   <releases>
+    <release version="1.1.24" date="2027-01-02">
+      <description>
+        <p>With the phone on its side and the keyboard open, a long title takes one line instead of two, and the field you type in stays in sight in a few more cases.</p>
+      </description>
+      <url type="details">https://github.com/VoidedKN0X/TubeCtrl-Linux/releases/tag/v1.1.24</url>
+    </release>
     <release version="1.1.23" date="2026-12-31">
       <description>
         <p>On the Fairphone 6, the video chip can fail with some videos after a jump. TubeCtrl then asked YouTube for the video again, got the same one, and the picture stayed black. Now the same video goes on in the processor from the place you jumped to, with your speed, sound track and subtitles, playing or paused as it was. The next video starts in the video chip again.</p>

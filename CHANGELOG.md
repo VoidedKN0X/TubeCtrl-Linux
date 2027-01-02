@@ -4,6 +4,12 @@ What changed in each release of TubeCtrl for Linux, newest first. Every release 
 
 This file follows the release list in the app's AppStream metadata (`data/com.vknxworks.TubeCtrl.metainfo.xml`), which is what GNOME Software shows.
 
+## v1.1.24 (2027-01-02)
+
+**Improved:** With the phone on its side and the keyboard open, a long title takes one line instead of two, and the field you type in stays in sight in a few more cases.
+
+**Under the hood:** the libraries for the connection to the keyring are up to date. When YouTube sends TubeCtrl on to another address, that address is no longer told where it came from. A file that is being saved for the first time at the very moment it is read is no longer taken for a damaged one.
+
 ## v1.1.23 (2026-12-31)
 
 **Fixed: videos that stayed black after a jump.** On the Fairphone 6, the video chip can fail with some videos after a jump. TubeCtrl then asked YouTube for the video again, got the same one, and the picture stayed black. Now the same video goes on in the processor from the place you jumped to, with your speed, sound track and subtitles, playing or paused as it was. The next video starts in the video chip again.
