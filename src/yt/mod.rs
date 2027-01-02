@@ -69,7 +69,7 @@ pub fn fail<T>(message: impl Into<String>) -> anyhow::Result<T> {
 pub fn http() -> &'static reqwest::Client {
     static C: OnceLock<reqwest::Client> = OnceLock::new();
     C.get_or_init(|| {
-        reqwest::Client::builder()
+        reqwest::Client::builder().referer(false)
             .connect_timeout(Duration::from_secs(10))
             .timeout(Duration::from_secs(30))
             .gzip(true)
